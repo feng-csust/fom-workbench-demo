@@ -10,7 +10,7 @@
   const draftPoints = draft => draft.event!=='FOM' ? [null] : fixed(draft) ? [''] : expandSpeeds(draft.speeds);
   const presetTags = ['新工况','补算工况','重算工况','续算工况'];
   const downstreamLengths = ['24','54'];
-  const speedHelp = '<p class="muted ops-small">区间写作 <code>[起点,终点;步长]</code>。多个区间和单值可混填，重复值合并后按升序排列。</p>';
+  const speedHelp = '<p class="muted ops-small">区间写作 <code data-i18n-label>[起点,终点;步长]</code>。多个区间和单值可混填，重复值合并后按升序排列。</p>';
   const canReplace=(state,batch)=>!batch.imported && batch.evolution==='rest' && (batch.programRef
     ? !!state.replacementSupport && ['FOM','SFD','LSA'].includes(batch.event)
     : batch.event==='FOM' && !!state.fomMeshes?.includes(batch.mesh+'/'+batch.length));
@@ -575,6 +575,15 @@
     (live && (job?.event==='FOM' || live && ['SFD','LSA'].includes(job?.event)) && (job.unavailable || visibleStates.has(job.status)));
   const recordViews = ['archive','storage','post','plot'];
   const monitoredViews = ['home','compute','calendar','logs',...recordViews];
+  function activityQuery(route,state) {
+    if (route==='home') return {activity:'recent'};
+    if (route==='calendar') return {activity:'calendar',month:state.month};
+    if (route==='logs') {
+      const day=state.logDay ?? state.day ?? dateNow();
+      return {activity:'logs',day,month:state.logMonth ?? day.slice(0,7)};
+    }
+    return {};
+  }
   function visibleRecords(state, route) {
     const postSignature=j=>[j.postState,j.canRefreshPost,j.postHistory,j.canDeleteArchive];
     if (route==='archive') return [
@@ -592,30 +601,51 @@
     refreshing = true;
     let changed = false, sourcesChanged=false;
     try {
-      const response = await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      const activity=activityQuery(app.route,state);
+      const activityKey=JSON.stringify(activity);
+      const query=new URLSearchParams({scope:'live',epoch:state.epoch ?? '',history:state.historyTag ?? '',...activity});
+      if (activityKey===state.activityKey) query.set('after',state.activityCursor);
+      const response = await fetch('/api/state?'+query,{cache:'no-store',signal:AbortSignal.timeout(8000)});
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (current !== refreshId) return;
-      if (!data.token || ![data.hosts,data.batches,data.jobs,data.events].every(Array.isArray)) throw new Error();
+      if (!data.token || ![data.hosts,data.batches,data.jobs].every(Array.isArray)) throw new Error();
+      const newHistory=Array.isArray(data.historyJobs);
+      let activityChanged=false;
+      if (data.activity && activityKey===JSON.stringify(activityQuery(app.route,state))) {
+        const snapshot=data.activity;
+        const rows=snapshot.append && state.activityKey===activityKey && state.epoch===data.epoch
+          ? [...snapshot.rows,...state.events] : snapshot.rows;
+        activityChanged=state.activityKey!==activityKey || JSON.stringify(rows)!==JSON.stringify(state.events) ||
+          JSON.stringify(snapshot.counts)!==JSON.stringify(state.logCounts) ||
+          JSON.stringify(snapshot.kinds)!==JSON.stringify(state.logKinds);
+        Object.assign(state,{activityKey,activityCursor:snapshot.cursor,events:rows,logCounts:snapshot.counts,logKinds:snapshot.kinds});
+      }
       changed = state.disconnected || !state.token || state.fomModes!==data.fomModes;
       if (['compute','archive','storage','calendar'].includes(app.route))
         changed ||= JSON.stringify(data.era)!==JSON.stringify(state.era);
       if (app.route==='submit') {
-        const ids=s=>[...(s.historyJobs??[]),...s.jobs].filter(isArchivedJob).map(j=>[j.id,j.resultPath,j.resultError,j.postState]);
-        sourcesChanged=!state.token || JSON.stringify(ids(data))!==JSON.stringify(ids(state));
+        const ids=jobs=>jobs.filter(isArchivedJob).map(j=>[j.id,j.resultPath,j.resultError,j.postState]);
+        sourcesChanged=!state.token || newHistory || JSON.stringify(ids(data.jobs))!==JSON.stringify(ids(state.jobs));
         changed ||= sourcesChanged || state.replacementSupport!==data.replacementSupport;
       }
       if (recordViews.includes(app.route)) {
         // A new heartbeat or progress on another run must not reset an open trace.
         changed ||= data.resultVersion!==state.resultVersion ||
-          JSON.stringify(visibleRecords(data,app.route))!==JSON.stringify(visibleRecords(state,app.route));
+          newHistory || JSON.stringify(visibleRecords({...data,historyJobs:[]},app.route))!==
+            JSON.stringify(visibleRecords({...state,historyJobs:[]},app.route));
       } else {
-        const fields = ['calendar','logs'].includes(app.route) ? ['events'] : ['hosts','batches','jobs','events'];
+        const fields = app.route==='logs' ? [] : ['hosts','batches','jobs'];
         changed ||= fields.some(key=>JSON.stringify(data[key])!==JSON.stringify(key==='batches'?state.liveBatches:state[key]));
       }
-      const historicalBatches = (data.historyBatches ?? []).map(batch=>({...batch,historical:true}));
+      changed ||= activityChanged;
+      if (newHistory) {
+        state.historyTag=data.historyTag;
+        state.historicalBatches=data.historyBatches.map(batch=>({...batch,historical:true}));
+      }
+      const historicalBatches=state.historicalBatches ?? [];
       Object.assign(state,{era:data.era||[],hosts:data.hosts,liveBatches:data.batches,batches:[...data.batches,...historicalBatches],
-        jobs:data.jobs,historyJobs:data.historyJobs ?? [],events:data.events,resultVersion:data.resultVersion,
+        jobs:data.jobs,historyJobs:data.historyJobs ?? state.historyJobs ?? [],resultVersion:data.resultVersion,epoch:data.epoch,
         fomMeshes:data.fomMeshes,fomModes:data.fomModes,replacementSupport:data.replacementSupport,token:data.token,disconnected:false});
     } catch {
       if (current !== refreshId) return;
@@ -644,6 +674,7 @@
     check();
     if (!window.__DEMO_MOCK__) setInterval(check,4000);
     document.addEventListener('visibilitychange',check);
+    window.addEventListener('hashchange',check);
     window.addEventListener('hashchange',check);
   }
 
@@ -1226,7 +1257,9 @@
       (job.unavailable ? tag(app,'无法计算','danger') : '')+
       (job.resumed ? tag(app,'中断重新计算') : '');
     const object = '<td class="ops-object"><strong>'+app.escape(displayName(job.name))+'</strong><span class="muted ops-cell-note">'+
-      app.escape(jobLabel(job)+(live?' · '+runSettings(batch):'')+(batch?.programRef?' · '+batch.programName+' v'+batch.programRef.version:'')+poolLabel(job))+'</span></td>';
+      app.escape(jobLabel(job)+(live?' · '+runSettings(batch):''))+
+      (batch?.programRef?' · <span data-i18n-keep>'+app.escape(batch.programName+' v'+batch.programRef.version)+'</span>':'')+
+      app.escape(poolLabel(job))+'</span></td>';
     const row = '<tr data-run-id="'+app.escape(job.id)+'">'+object+'<td>'+app.escape(host?.name ?? job.host)+'</td><td>'+status+'</td>';
     if (live) {
       const progress = job.progress == null ? '—' : String(Number(Number(job.progress).toPrecision(8)));
@@ -1312,7 +1345,8 @@
     // itself stays untouched, even after the files have been removed.
     const batches = new Map(state.batches.map(batch=>[batch.id,batch]));
     const ends = new Map();
-    for (const event of state.events) {
+    const current=state.activityKey===JSON.stringify(activityQuery('calendar',state));
+    for (const event of current || !state.epoch ? state.events : []) {
       if (event.kind==='计算完成' && event.jobId && !ends.has(event.jobId)) ends.set(event.jobId,event);
     }
     const groups = new Map();
@@ -1423,11 +1457,18 @@
     const filter=state.filter;
     const counts=new Map();
     const events=[];
-    const kinds=new Set();
-    for(const item of state.events) {
+    const kinds=new Set(live ? state.logKinds ?? [] : []);
+    const current=state.activityKey===JSON.stringify(activityQuery('logs',state));
+    const accepted=kind=>filter===ALERT_FILTER ? isAlertKind(kind) : !filter || kind===filter;
+    if (live && current) {
+      for (const [date,kind,count] of state.logCounts ?? []) {
+        if (accepted(kind)) counts.set(date,(counts.get(date) ?? 0)+count);
+      }
+    }
+    for(const item of live && state.epoch && !current ? [] : state.events) {
       if (item.kind) kinds.add(item.kind);
-      if (filter===ALERT_FILTER ? !isAlertKind(item.kind) : filter && item.kind!==filter) continue;
-      counts.set(item.date,(counts.get(item.date) ?? 0)+1);
+      if (!accepted(item.kind)) continue;
+      if (!live || !state.epoch) counts.set(item.date,(counts.get(item.date) ?? 0)+1);
       if (item.date===day) events.push(item);
     }
     events.sort((a,b)=>String(b.time ?? '').localeCompare(String(a.time ?? '')) || Number(b.id)-Number(a.id));
@@ -1485,6 +1526,7 @@
       default: return;
     }
     app.render();
+    if (live && app.route==='calendar') refresh(app,true);
   }
   function bind(app,page,root) {
     if (!['submit','compute','calendar','logs','storage'].includes(page)) return;
@@ -1615,6 +1657,7 @@
         state.logMonth=day.slice(0,7);
         state.logPage=1;
         app.render();
+        if (live) refresh(app,true);
       };
       const date=root.querySelector('[data-log-date]');
       date.onchange=()=>{if (/^\d{4}-\d{2}-\d{2}$/.test(date.value) && date.checkValidity()) selectDay(date.value);};
@@ -1625,6 +1668,7 @@
         const [year,month]=(state.logMonth ?? date.value.slice(0,7)).split('-').map(Number);
         state.logMonth=new Date(Date.UTC(year,month-1+Number(button.dataset.logMonth),1)).toISOString().slice(0,7);
         app.render();
+        if (live) refresh(app,true);
       });
       root.querySelectorAll('[data-log-page]').forEach(button=>button.onclick=()=>{
         state.logPage=Number(button.dataset.logPage);

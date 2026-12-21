@@ -687,8 +687,11 @@
   }
 
   function readonlyError(actionText) {
+    const isEn = typeof document !== 'undefined' && document.documentElement?.lang === 'en';
     return jsonResponse({
-      error: '当前为只读离线演示版（全部为脱敏合成示例数据），不支持执行「' + actionText + '」写入或实际提交。'
+      error: isEn
+        ? 'Read-only offline demo (synthetic/sample data). Action "' + actionText + '" is disabled.'
+        : '当前为只读离线演示版（全部为脱敏合成示例数据），不支持执行「' + actionText + '」写入或实际提交。'
     }, 400);
   }
 
@@ -844,8 +847,44 @@
     }
 
     if (path === '/api/state' && method === 'GET') {
+      const params = new URLSearchParams(search);
+      const actScope = params.get('activity') || '';
+      const month = params.get('month') || '';
+      const day = params.get('day') || '';
+      let activity;
+      if (actScope === 'recent') {
+        activity = {cursor: EVENTS.length, rows: EVENTS.slice(0, 3)};
+      } else if (actScope === 'calendar') {
+        activity = {
+          cursor: EVENTS.length,
+          rows: EVENTS.filter(e => e.kind === '计算完成' && (!month || e.date.startsWith(month + '-')))
+        };
+      } else if (actScope === 'logs') {
+        const countMap = new Map();
+        const kindSet = new Set();
+        for (const e of EVENTS) {
+          if (e.kind) kindSet.add(e.kind);
+          if (!month || e.date.startsWith(month + '-')) {
+            const key = e.date + '\0' + e.kind;
+            countMap.set(key, (countMap.get(key) || 0) + 1);
+          }
+        }
+        const counts = Array.from(countMap.entries()).map(([k, c]) => {
+          const [d, kind] = k.split('\0');
+          return [d, kind, c];
+        });
+        activity = {
+          cursor: EVENTS.length,
+          append: false,
+          counts,
+          kinds: Array.from(kindSet),
+          rows: EVENTS.filter(e => !day || e.date === day)
+        };
+      }
       return jsonResponse({
         token: TOKEN,
+        epoch: 'demo-epoch-1',
+        historyTag: 'demo-history-1',
         hosts: HOSTS,
         batches: BATCHES,
         jobs: JOBS,
@@ -853,8 +892,9 @@
         historyJobs: [],
         era: eraIndex(),
         events: EVENTS,
+        ...(activity ? {activity} : {}),
         resultVersion: 1,
-        fomMeshes: ['35K'],
+        fomMeshes: ['35K/24', '35K/54'],
         fomModes: ['rest', 'frozen', 'up', 'down'],
         replacementSupport: true
       });

@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <title>归置分类 · FOM · 35K / 24L</title>
+<script defer src="platform-english.js"></script>
+<script defer src="platform-language.js"></script>
 <style>
 :root{--ink:#183a38;--base:#183b38;--sea:#087b68;--muted:#576e69;--border:#cfdbd4;--soft:#edf4ef;--paper:#fff;--mono:Consolas,"Courier New",monospace;color:var(--ink);background:#f2f5f1;font:15px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -169,6 +171,7 @@ canvas{width:100%;height:110px;display:block}.trace small{display:block;color:va
 <script src="demo-mock-api.js"></script>
 <script>
 'use strict';
+const tr = text => window.PlatformLanguage?.text(text) ?? text;
 const parameters = new URLSearchParams(location.search);
 const embedded = parent !== window && parameters.get('embedded') === '1';
 const live = embedded && (Boolean(window.__DEMO_MOCK__) || location.protocol === 'http:');
@@ -422,8 +425,13 @@ function showSweep(info) {
   sweepRun=chosen;
   const pick=$('sweep-record');
   const options=sweepRuns.map(run=>'第 '+run.execution+' 次 · '+run.host+' · '+run.status);
-  if(pick.options.length!==options.length || options.some((s,i)=>s!==pick.options[i]?.textContent))
-    pick.replaceChildren(...options.map((s,i)=>new Option(s,sweepRuns[i].id)));
+  if(pick.options.length!==options.length || options.some((s,i)=>s!==pick.options[i]?.dataset.sourceLabel)) {
+    pick.replaceChildren(...options.map((s,i)=>{
+      const option=new Option(s,sweepRuns[i].id);
+      option.dataset.sourceLabel=s;
+      return option;
+    }));
+  }
   pick.value=chosen.id;
   $('archive-count').textContent=sweepRuns.length+' 条连续演化记录'+(speeds.length?' · '+speeds.length+' 个独立历史流速':'');
   renderSweep();
@@ -518,7 +526,7 @@ function paintSweep(){
     const rows=data[channel.source]||[];
     ctx.font='11px Consolas, monospace';
     ctx.fillStyle='#536a62';
-    if(!rows.length){ctx.fillText('暂无采样点',6,26);continue;}
+    if(!rows.length){ctx.fillText(tr('暂无采样点'),6,26);continue;}
     let low=Infinity,high=-Infinity;
     for(const row of rows){
       low=Math.min(low,row[channel.column]);
@@ -670,7 +678,7 @@ function drawData(ctx,width,height,speed,index,compact) {
   ctx.fillStyle='#536a62';
   if (!rows?.length) {
     const label = !data ? '读取中…' : data.error ? '时程读取失败' : '暂无采样点';
-    ctx.fillText(label,4,height/2+4);
+    ctx.fillText(tr(label),4,height/2+4);
     return;
   }
   const signals=channels.map(ch=>data[ch.source]).filter(values=>values?.length);
@@ -683,7 +691,7 @@ function drawData(ctx,width,height,speed,index,compact) {
   const start = lsaPreview ? 0 : !compact && endOnly ? begin+.8*(stop-begin) : begin;
   const samples = lsaPreview ? rows.filter(row=>row[0]>=0 && row[0]<=LSA_END+1e-8) : start ? rows.filter(row=>row[0]>=start) : rows;
   if (!samples.length) {
-    ctx.fillText('此时段无采样点',4,height/2+4);
+    ctx.fillText(tr('此时段无采样点'),4,height/2+4);
     return;
   }
   let low=Infinity,high=-Infinity;
@@ -718,7 +726,7 @@ function drawData(ctx,width,height,speed,index,compact) {
   }
   if(outside){
     ctx.textAlign='center';ctx.fillStyle='#526a62';
-    ctx.fillText(compact?'超出范围':'原始值超出 '+lsaRangeText(limit),(x0+x1)/2,(y0+y1)/2-8,x1-x0);
+    ctx.fillText(tr(compact?'超出范围':'原始值超出 '+lsaRangeText(limit)),(x0+x1)/2,(y0+y1)/2-8,x1-x0);
     return;
   }
   ctx.save();
@@ -865,6 +873,13 @@ function setupTraces(){
   }
 }
 function repaintTraces(){if(selected!==null && !$('traces').hidden)$('traces').querySelectorAll('canvas').forEach((canvas,i)=>paint(canvas,selected,i,false));}
+document.addEventListener('platform-language-change',()=>{
+  repaintTraces();
+  if (hoverAnchor && !$('hover-preview').hidden) {
+    const speed=Number(hoverAnchor.dataset.ur ?? hoverAnchor.dataset.speed);
+    if (Number.isFinite(speed)) $('hover-traces').querySelectorAll('canvas').forEach((canvas,i)=>paint(canvas,speed,i,true));
+  }
+});
 function setWindow(end){
   endOnly=end;$('full-time').setAttribute('aria-pressed',String(!end));$('end-time').setAttribute('aria-pressed',String(end));repaintTraces();
 }
@@ -972,7 +987,10 @@ function route(){
     $('delete-record').hidden=!point.canDeleteArchive;
     $('edit-unavailable').textContent=point.unavailable?'编辑无法计算标记':'标记为无法计算';
     $('unavailable-reason').hidden=!point.unavailable;
-    $('unavailable-reason').textContent=point.unavailableReason?'原因 · '+point.unavailableReason:'未填写原因';
+    const reason=$('unavailable-reason');
+    const reasonText=make('span','',point.unavailableReason);
+    reasonText.dataset.i18nKeep='';
+    reason.replaceChildren(...(point.unavailableReason?['原因 · ',reasonText]:['未填写原因']));
     const postStale=point.postState==='待更新';
     $('post-stale-note').hidden=!postStale;
     $('post-stale-note').querySelector('p').textContent=point.resultError

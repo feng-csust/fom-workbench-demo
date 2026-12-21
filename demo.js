@@ -196,7 +196,7 @@
           <div class="panel-head"><h2>近期动态</h2><a href="#logs" class="btn quiet">查看日志</a></div>
           <ul class="list">
             ${events.length ? '' : '<li class="muted">暂无任务记录</li>'}
-            ${events.map(event=>`<li><span class="event-name">${app.escape(event.kind)} · ${app.escape(displayName(event.name))}</span><span class="activity-time">${[event.date, event.time, event.text].filter(Boolean).map(app.escape).join(' · ')}</span></li>`).join('')}
+            ${events.map(event=>`<li><span class="event-name">${app.escape(event.kind)} · ${app.escape(displayName(event.name))}</span><span class="activity-time" data-i18n-keep>${[event.date, event.time, event.text].filter(Boolean).map(app.escape).join(' · ')}</span></li>`).join('')}
           </ul>
         </section>
       </div>`;
@@ -558,6 +558,7 @@
       saveDirectory();
     }
     route = next;
+    liveView.toggleAttribute('data-i18n-keep', !['home','submit','compute'].includes(route));
     app.params = new URLSearchParams(route === 'archive' ? restoreArchiveQuery(query) : query);
     const note = get('example-note');
     note.hidden = !live || !examplePages.has(route);

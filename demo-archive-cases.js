@@ -8,7 +8,7 @@
   ].sort((left, right) => left - right);
 
   const shared = {event: 'FOM', mesh: '35K', length: 24};
-  const shearThinning = {...shared, fluid: '非牛顿 · 剪切稀化', n: 0.85, re: 45, cu: 12};
+  const shearThinning = {...shared, fluid: '非牛顿 · 剪切稀化', n: 0.6, re: 30, cu: 30};
 
   const evolutions = {rest:'静止初始演化', frozen:'冻结黏度场演化', up:'连续演化-递增', down:'连续演化-递减'};
   const dofs = {fixed:'固定', y:'横向自由度', xy:'双自由度'};

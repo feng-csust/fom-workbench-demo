@@ -32,7 +32,9 @@
 #era-rev .key{font-size:13px;display:inline-flex;align-items:center;gap:5px}
 #era-rev .key b{font-size:15px}
 #era-rev .era-result-note{margin:6px 0 10px}
-#era-rev .era-result-table{min-width:590px;font-size:13px}
+#era-rev .era-result-table{min-width:640px;font-size:13px}
+#era-rev .era-result-table th{white-space:nowrap;overflow-wrap:normal}
+#era-rev .era-result-table td{overflow-wrap:normal}
 #era-rev .era-result-table td:nth-child(3){font-weight:650;color:var(--pine)}
 #era-rev .era-result-table tbody th{background:var(--paper);white-space:normal}
 @container(max-width:620px){

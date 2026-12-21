@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="demo.css">
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="era.css">
+  <script defer src="platform-english.js"></script>
+  <script defer src="platform-language.js"></script>
   <script defer src="demo-era-data.js"></script>
   <script defer src="demo-mock-api.js"></script>
   <script defer src="demo-archive-cases.js"></script>
@@ -33,7 +35,13 @@
     <div class="workspace">
       <header class="topbar">
         <div class="row"><button id="nav-toggle" class="btn quiet menu-toggle" type="button" aria-controls="nav" aria-expanded="false">菜单</button><span id="location"></span></div>
-        <a class="btn primary" href="#submit">＋ 提交工况</a>
+        <div class="row topbar-actions">
+          <select class="btn language-picker" id="platform-language" aria-label="界面语言">
+            <option value="zh-CN" lang="zh-CN">中文</option>
+            <option value="en" lang="en">English</option>
+          </select>
+          <a class="btn primary" href="#submit">＋ 提交工况</a>
+        </div>
       </header>
       <main id="app-content" tabindex="-1">
         <p id="example-note" class="callout warning" role="status" hidden></p>

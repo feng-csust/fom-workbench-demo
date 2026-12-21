@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const tr = text => window.PlatformLanguage?.text(text) ?? text;
   async function request(token, action, data={}) {
     const response=await fetch('/api/era',{method:'POST',headers:{'Content-Type':'application/json','X-Platform-Token':token},
       body:JSON.stringify({...data,action})});
@@ -11,7 +12,7 @@
     if(!jobs.length)return '';
     const esc=app.escape;
     const rows=jobs.map(j=>'<tr><td><a href="#archive?era='+j.id+'">'+esc(j.name)+'</a>'+
-      '<small class="muted ops-cell-note">'+esc(j.programName)+' · '+esc(j.submitted)+esc(window.ResearchOperations.poolLabel(j))+'</small></td>'+
+      '<small class="muted ops-cell-note"><span data-i18n-keep>'+esc(j.programName)+'</span> · '+esc(j.submitted)+esc(window.ResearchOperations.poolLabel(j))+'</small></td>'+
       '<td><span class="era-node" data-status="'+esc(j.status)+'">'+esc(j.status)+'</span></td>'+
       '<td><a class="btn" href="#archive?era='+j.id+'">查看归置</a></td></tr>').join('');
     const title='ERA/ROM-LSA · '+(storage?'本机结果':'本机 MATLAB 队列')+'　'+jobs.length+' 项';
@@ -37,7 +38,7 @@
     root.innerHTML='<header class="page-head"><div><div class="eyebrow">本机 MATLAB · ERA/ROM-LSA</div><h1>'+
      (prev?'重算工况':'提交工况')+'</h1></div><a class="btn" href="#bench?resource='+p.id+'">返回工作台</a></header>'+
      '<form class="stack panel wb-preview"><div class="grid cols-2"><label class="field">计算事件<select name="event"></select></label>'+
-     '<label class="field">执行主机<input readonly value="本机 MATLAB"></label></div>'+
+     '<div class="field">执行主机<span class="wb-readonly">本机 MATLAB</span></div></div>'+
      '<label class="field">'+(p.eraFrozen?'冻结黏度 ':'')+'LSA 响应 · cdcl.txt / Cₗ<select name="source" '+(prev?'disabled':'')+'>'+
      sources.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===prev?.source?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select></label>'+
      '<small data-era-source class="muted"></small>'+
@@ -52,7 +53,7 @@
       '<label class="field">'+label+'<input type="number" step="any" required data-bound value="'+v[i]+'"></label>').join('')+'</div>'+
      '<div class="grid cols-2"><label class="field">计算标签<input name="tag" maxlength="48" value="'+(prev?'重算工况':'新工况')+'" '+(prev?'readonly':'')+'></label>'+
      '<label class="field">计算缘由<input name="reason" maxlength="500"></label></div>'+
-     '<small class="muted">'+esc(matlab)+' · 仅运行你信任的工程，原始脚本和 LSA 数据保持不变。</small>'+
+     '<small class="muted"><code>'+esc(matlab)+'</code> · <span>仅运行你信任的工程，原始脚本和 LSA 数据保持不变。</span></small>'+
      '<div data-write-preview hidden></div><div class="callout warning" data-warning role="alert" hidden></div><div class="wb-actions">'+
      '<button type="button" class="btn" data-check-write '+(!hasInput?'disabled':'')+'>预览参数写入</button>'+
      '<button type="submit" class="btn primary" '+(!matlab||!hasInput?'disabled':'')+'>提交至本机 MATLAB</button></div></form>';
@@ -88,7 +89,7 @@
           '<div class="table-wrap"><table class="table"><thead><tr><th>变量</th><th>解析值</th></tr></thead><tbody>'+
           Object.entries(params).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(Array.isArray(v)?v.join(', '):String(v))+'</td></tr>').join('')+'</tbody></table></div>';
         panel.hidden=false;
-        if(!send||!confirm('使用本机 MATLAB 运行「'+p.name+'」？\naa = '+params.aa+'，D = '+params.D+'\n'+note+(prev?'重算成功后将更新归置，并需重新识别分支。':'')))return;
+        if(!send||!confirm(tr('使用本机 MATLAB 运行「'+p.name+'」？')+'\naa = '+params.aa+'，D = '+params.D+'\n'+tr(note)+(prev?tr('重算成功后将更新归置，并需重新识别分支。'):'')))return;
         const {ids}=await request(token,'submit',payload);
         await window.ResearchOperations.refresh(app,true);
         if(root.isConnected)app.navigate(ids.length===1?'archive?era='+ids[0]:'compute');
@@ -116,7 +117,7 @@
       root.innerHTML='<section class="panel stack"><div class="row between"><h2>ERA/ROM-LSA</h2>'+
         '<span class="era-node" data-status="'+esc(j.status)+'">'+esc(j.status)+'</span></div>'+
         '<strong>'+esc(j.labels.slice(3).join(' · '))+' · m = '+esc(j.m)+'</strong>'+
-        '<small class="muted">'+esc(j.programName)+' · '+esc(j.submitted)+' · 本机 MATLAB · '+esc(j.tag)+' '+esc(j.reason)+'</small>'+
+        '<small class="muted"><span data-i18n-keep>'+esc(j.programName)+'</span> · '+esc(j.submitted)+' · 本机 MATLAB · '+esc(j.tag)+' <span data-i18n-keep>'+esc(j.reason)+'</span></small>'+
         '<details><summary>输入响应与计算参数</summary><p class="muted">'+esc(j.inputLabel)+'</p>'+
         '<div class="era-summary">'+Object.entries({...j.values,dt:j.signal.dt,D:j.signal.amp,Hankel:j.signal.nr+' × '+j.signal.nc}).map(([k,v])=>
           '<span>'+esc(k)+' = '+esc(v)+'</span>').join('')+'</div></details>'+
@@ -136,7 +137,7 @@
         try{
           const result=await request(token,action,{id,revision:j.revision,...extra});
           if(action==='open'||action==='debug'){
-            feedback.textContent=action==='debug'?'已请求打开本机 MATLAB · 调试副本 '+result.directory:'已打开结果目录。';return;
+            feedback.textContent=action==='debug'?'已请求打开 MATLAB 调试。可在 draw.m 中修改质量比数组，保存后运行。':'已打开结果目录。';return;
           }
           await window.ResearchOperations.refresh(app,true);
           if(action==='delete')app.navigate('archive');
@@ -144,9 +145,8 @@
       }
       root.querySelectorAll('[data-act]').forEach(btn=>btn.onclick=async()=>{
         const action=btn.dataset.act;
-        if(action==='delete'&&!confirm('从归置、仓库列表和日历移除此记录？磁盘文件和日志保留。'))return;
-        if(action==='debug'&&!confirm('在本机 MATLAB 中打开并运行此工程的独立调试副本？'))return;
-        const reason=action==='mark'&&!locked?prompt('无法计算原因（可留空）',''):'';
+        if(action==='delete'&&!confirm(tr('从归置、仓库列表和日历移除此记录？磁盘文件和日志保留。')))return;
+        const reason=action==='mark'&&!locked?prompt(tr('无法计算原因（可留空）'),''):'';
         if(reason===null)return;
         btn.disabled=true;
         const branches=action==='debug'?root.querySelector('#era-rev')?.readBranches?.():undefined;
@@ -310,6 +310,7 @@ function renderBranchResults(){
   const row=document.createElement('tr');
   const branch=document.createElement('th');
   branch.scope='row';
+  branch.dataset.i18nKeep='';
   branch.textContent=s.r[i][0];
   branch.style.color=cols(i);
   row.append(branch);
@@ -330,13 +331,14 @@ function update(){
  for(const k of ['editor','tools','apply'])el(k).hidden=s.done;
  el('final').hidden=!s.done;svg.style.touchAction=s.done?'auto':'none';
  el('key').replaceChildren();
- function key(i,name,n){
+ function key(i,name,n,custom=false){
   const a=document.createElement('span'),b=document.createElement('b');a.className='key';b.style.color=cols(i);b.textContent=i<0?'○':marks[i%5];a.append(b,name+' · '+n);el('key').append(a);
+  if(custom)a.dataset.i18nKeep='';
  }
  s.r.forEach((r,i)=>{
   const row=el('rows').children[i];row.classList.toggle('selected',s.a===i);row.children[0].setAttribute('aria-pressed',String(s.a===i));
   row.children[4].textContent=tally[i]+(!r[1].trim()&&!r[2].trim()?' 补集':'');
-  key(i,r[0]||'未命名',tally[i]);
+  key(i,r[0]||'未命名',tally[i],!!r[0]);
  });
  if(s.done)renderBranchResults();
  const missing=pts.filter(p=>p.g<0).length;if(missing)key(-1,'未归类',missing);
@@ -356,7 +358,7 @@ function draw(){
  const n=w<450?4:8;
  for(let i=0;i<=n;i++){const a=x0+(x1-x0)*i/n;out+=line(X(a),t,X(a),b)+txt(X(a),b+16,+a.toFixed(3))}
  for(let j=0;j<=5;j++){const a=y0+(y1-y0)*j/5;out+=line(l,Y(a),r,Y(a))+txt(23,Y(a)+4,+a.toFixed(3))}
- out+=txt((r+l)/2,h-3,'实部 σ')+txt(22,11,'虚部 ω')+'<g clip-path="url(#era-plane)">';
+ out+=txt((r+l)/2,h-3,'实部 σ')+'<text x="6" y="11" fill="var(--sub)" text-anchor="start" font-size="11.5">虚部 ω</text><g clip-path="url(#era-plane)">';
  if(x0<0&&x1>0)out+=line(X(0),t,X(0),b,true);
  function box(z,c,focus,temp){
   const a=X(z[0]),d=Y(z[3]),f=X(z[1]),g=Y(z[2]);
@@ -442,7 +444,7 @@ root.readBranches=()=>message?null:s.r.map((r,i)=>({name:r[0].trim(),boxes:group
 el('finish').onclick=async()=>{
  if(message||draft||locked)return;
  const branches=root.readBranches();
- if(!confirm('按当前范围调用本机 MATLAB 识别并保存分支结果？'+(conflicts?'重叠点按行优先。':'')))return;
+ if(!confirm(tr('按当前范围调用本机 MATLAB 识别并保存分支结果？')+(conflicts?' '+tr('重叠点按行优先。'):'')))return;
  el('finish').disabled=true;
  try{await perform('classify',{branches});try{sessionStorage.removeItem(cache)}catch{}}
  catch(err){el('error').textContent=err.message;el('finish').disabled=false}

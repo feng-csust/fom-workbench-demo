@@ -50,6 +50,13 @@ button, summary, select, label:has(input[type=radio],input[type=checkbox]) {curs
 .status.off {background: #879490}
 .workspace {min-width: 0}
 .topbar {min-height: 59px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px clamp(14px,3vw,36px); background: #f9fbf7; border-bottom: 1px solid var(--border)}
+.topbar-actions {justify-content: flex-end; flex-shrink: 0}
+.language-picker {padding-inline-end: 8px; min-width: 92px; cursor: pointer}
+html[lang="en"] .archive-browser summary, html[lang="en"] .archive-browser a {overflow-wrap: anywhere}
+@media (max-width: 480px) {
+  .topbar {flex-wrap: wrap}
+  .topbar-actions {margin-inline-start: auto}
+}
 #location {color: var(--muted); font-size: 14px}
 .menu-toggle {display: none !important}
 #app-content {max-width: 1430px; margin: 0 auto; padding: 27px clamp(16px,3vw,36px) 42px; min-width: 0}
