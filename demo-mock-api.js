@@ -437,157 +437,113 @@
     }
   ];
 
-  // ---------- 3. Synthetic ERA/ROM-LSA Eigenvalue Root-Locus Data ----------
-  function buildEraPoints(mVal, variant) {
-    // Synthetic textbook 2-branch coupled fluid-structure eigenvalue loci vs Ur:
-    // Fluid Mode (FM) & Structure Mode (SM) in complex plane (sigma, omega).
-    const urList = [];
-    for (let k = 10; k <= 120; k += 2) urList.push(+(k / 10).toFixed(1));
-    const points = [];
-    const assigned = [];
-    const rng = hash32('era-' + mVal + '-' + variant);
-    const shift = variant === 'nn' ? -0.024 : 0.0;
-    const peakCenter = mVal <= 3 ? 6.2 : mVal <= 6 ? 6.6 : 7.0;
-    const peakAmp = mVal <= 3 ? 0.145 : mVal <= 6 ? 0.095 : 0.068;
-
-    let idx = 1;
-    for (const ur of urList) {
-      // Branch 1: Structural Mode (SM) — crosses sigma=0 near lock-in onset & end
-      const omegaStruct = +(2 * Math.PI / ur).toFixed(5);
-      const detune = (ur - peakCenter) / (mVal <= 3 ? 2.15 : 1.75);
-      const bell = Math.exp(-detune * detune);
-      const sigmaSM = +(shift - 0.036 + peakAmp * bell + (rng() - 0.5) * 0.0012).toFixed(5);
-      const omegaSM = +(omegaStruct * (1 - 0.06 * bell) + 0.08 * Math.exp(-Math.pow((ur - 5.2) / 1.8, 2))).toFixed(5);
-      if (omegaSM >= 0.35 && omegaSM <= 2.35 && sigmaSM >= -0.14 && sigmaSM <= 0.24) {
-        points.push([idx++, ur, sigmaSM, omegaSM]);
-        assigned.push(1);
-      }
-
-      // Branch 2: Fluid Wake Mode (FM) — hovers near wake Strouhal frequency (~0.84 rad/s)
-      const wakeOmega = variant === 'nn' ? 0.76 : 0.86;
-      const repulse = 0.065 * Math.exp(-Math.pow((ur - (peakCenter - 0.4)) / 1.5, 2));
-      const sigmaFM = +(shift + (variant === 'nn' ? -0.015 : 0.016) - 0.042 * bell + (rng() - 0.5) * 0.0012).toFixed(5);
-      const omegaFM = +(wakeOmega + repulse * (ur < peakCenter ? 1 : -0.6)).toFixed(5);
-      if (omegaFM >= 0.35 && omegaFM <= 2.35 && sigmaFM >= -0.14 && sigmaFM <= 0.24) {
-        points.push([idx++, ur, sigmaFM, omegaFM]);
-        assigned.push(2);
-      }
-    }
-    return {urList, points, assigned};
-  }
-
-  const eraDataM2 = buildEraPoints(2, 'newton');
-  const eraDataM10 = buildEraPoints(10, 'newton');
-  const eraDataNN = buildEraPoints(5, 'nn');
+  // ---------- 3. Real ERA/ROM-LSA Eigenvalue Root-Locus Data (m = 2, 5, 10) ----------
+  const ERA_UR_LIST = Array.from({length: 500}, (_, i) => +((i + 1) * 0.1).toFixed(1));
+  const RAW_ERA = window.__DEMO_ERA_DATA__ || {
+    m2: {bounds: [-0.1, 0.2, 0.4, 2.4], branches: [], points: [], assigned: []},
+    m5: {bounds: [-0.1, 0.3, 0.4, 2.4], branches: [], points: [], assigned: []},
+    m10: {bounds: [-0.1, 0.3, 0.4, 2.4], pending: [], points: [], assigned: []}
+  };
 
   const ERA_DETAILS = {
-    'demo-era-newton-m2': {
-      id: 'demo-era-newton-m2',
+    'demo-era-m2': {
+      id: 'demo-era-m2',
       submitted: PREV_DATE + ' 20:12:30',
       completed: PREV_DATE + ' 20:12:44',
-      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 54L · 牛顿流体 · n = 1 · Re = 60 · 扰动 = 0.00001 · m = 2',
+      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 54L · 非牛顿 · 剪切稀化 · n = 0.6 · Re = 30 · Cu = 30 · 扰动 = 0.00001 · m = 2',
       executionMode: 'serial',
       submission: 1,
       pool: 1,
       order: 1,
       poolKind: 'serial',
-      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 54L', '牛顿流体', 'n = 1 · Re = 60 · 扰动 = 0.00001'],
+      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 54L', '非牛顿 · 剪切稀化', 'n = 0.6 · Re = 30 · Cu = 30 · 扰动 = 0.00001'],
       m: 2,
       program: {id: 'prog-era-demo', version: 5},
       programName: 'ERA/ROM-LSA · 降阶稳定性',
-      source: 'demo-lsa-newton-60',
-      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 54L · n = 1 · Re = 60 · amp = 0.00001（演示合成算例）',
-      params: {aa: 0.005, D: 1e-5, t_scope: 60, r: 300, s: 260, n_states: 24, m_list: [2], zeta: 0, Ur_list: eraDataM2.urList},
-      values: {t_scope: '60', r: '300', s: '260', n_states: '24', m_list: '2', Ur_list: '[1.0,12.0;0.2]', zeta: '0', aa: '0.005', D: '0.00001'},
-      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 300, nc: 260},
-      bounds: [-0.12, 0.20, 0.35, 2.4],
+      source: 'demo-lsa-nn-45',
+      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 54L · n = 0.6 · Re = 30 · Cu = 30 · amp = 0.00001',
+      params: {aa: 0.005, q: 1, D: 1e-5, t_scope: 60, alm: 0.05, r: 350, s: 300, n_states: 25, nn: 8000, m_list: [2], zeta: 0, Ur_list: ERA_UR_LIST},
+      values: {t_scope: '60', r: '350', s: '300', n_states: '25', nn: '8000', m_list: '2', Ur_list: '[0.1,50;0.1]', zeta: '0', aa: '0.005', D: '0.00001'},
+      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 3500, nc: 3000},
+      bounds: RAW_ERA.m2.bounds,
       status: '已识别',
-      reason: '牛顿流体低质量比耦合模态锁频基准示例',
-      tag: '示例算例',
+      reason: '真实 ERA 特征根轨迹（WMI / WMII / SM 三分支已识别）',
+      tag: '真实特征根',
       error: '',
       revision: 2,
       result: '演示结果-已识别',
-      directory: 'demo://era/Newton_Re60_m2',
-      branches: [
-        {name: '结构模态 (SM)', boxes: [[-0.06, 0.16, 0.38, 2.30]]},
-        {name: '流体尾涡模态 (FM)', boxes: []}
-      ],
+      directory: 'demo://era/35K_54L_n0.6_Re30_Cu30/m=2',
+      branches: RAW_ERA.m2.branches,
       pending: [],
-      points: eraDataM2.points,
-      assigned: eraDataM2.assigned,
-      count: eraDataM2.points.length
+      points: RAW_ERA.m2.points,
+      assigned: RAW_ERA.m2.assigned,
+      count: RAW_ERA.m2.points.length
     },
-    'demo-era-newton-m10': {
-      id: 'demo-era-newton-m10',
-      submitted: PREV_DATE + ' 20:15:02',
-      completed: PREV_DATE + ' 20:15:18',
-      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 54L · 牛顿流体 · n = 1 · Re = 60 · 扰动 = 0.00001 · m = 10',
-      executionMode: 'serial',
-      submission: 1,
-      pool: 1,
-      order: 2,
-      poolKind: 'serial',
-      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 54L', '牛顿流体', 'n = 1 · Re = 60 · 扰动 = 0.00001'],
-      m: 10,
-      program: {id: 'prog-era-demo', version: 5},
-      programName: 'ERA/ROM-LSA · 降阶稳定性',
-      source: 'demo-lsa-newton-60',
-      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 54L · n = 1 · Re = 60 · amp = 0.00001（演示合成算例）',
-      params: {aa: 0.005, D: 1e-5, t_scope: 60, r: 300, s: 260, n_states: 24, m_list: [10], zeta: 0, Ur_list: eraDataM10.urList},
-      values: {t_scope: '60', r: '300', s: '260', n_states: '24', m_list: '10', Ur_list: '[1.0,12.0;0.2]', zeta: '0', aa: '0.005', D: '0.00001'},
-      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 300, nc: 260},
-      bounds: [-0.12, 0.20, 0.35, 2.4],
-      status: '待分支识别',
-      reason: '可在下方复平面交互框选模态分支并演示一键识别',
-      tag: '可交互框选',
-      error: '',
-      revision: 1,
-      result: '演示结果-待识别',
-      directory: 'demo://era/Newton_Re60_m10',
-      branches: [],
-      pending: [
-        {name: '流体模态 (FM)', boxes: [[-0.08, 0.04, 0.78, 0.98]]},
-        {name: '结构模态 (SM)', boxes: []}
-      ],
-      points: eraDataM10.points,
-      assigned: eraDataM10.assigned,
-      count: eraDataM10.points.length
-    },
-    'demo-era-nn-m5': {
-      id: 'demo-era-nn-m5',
+    'demo-era-m5': {
+      id: 'demo-era-m5',
       submitted: DEMO_DATE + ' 13:40:10',
       completed: DEMO_DATE + ' 13:40:25',
-      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 54L · 非牛顿 · 剪切稀化 · n = 0.85 · Re = 45 · Cu = 12 · 扰动 = 0.00001 · m = 5',
+      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 24L · 非牛顿 · 剪切稀化 · n = 0.6 · Re = 40 · Cu = 30 · 扰动 = 0.00001 · m = 5',
       executionMode: 'serial',
       submission: 2,
       pool: 2,
       order: 1,
       poolKind: 'serial',
-      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 54L', '非牛顿 · 剪切稀化', 'n = 0.85 · Re = 45 · Cu = 12 · 扰动 = 0.00001'],
+      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 24L', '非牛顿 · 剪切稀化', 'n = 0.6 · Re = 40 · Cu = 30 · 扰动 = 0.00001'],
       m: 5,
       program: {id: 'prog-era-demo', version: 5},
       programName: 'ERA/ROM-LSA · 降阶稳定性',
       source: 'demo-lsa-nn-45',
-      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 54L · n = 0.85 · Re = 45 · Cu = 12 · amp = 0.00001（演示合成算例）',
-      params: {aa: 0.005, D: 1e-5, t_scope: 60, r: 300, s: 260, n_states: 24, m_list: [5], zeta: 0, Ur_list: eraDataNN.urList},
-      values: {t_scope: '60', r: '300', s: '260', n_states: '24', m_list: '5', Ur_list: '[1.0,12.0;0.2]', zeta: '0', aa: '0.005', D: '0.00001'},
-      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 300, nc: 260},
-      bounds: [-0.14, 0.16, 0.35, 2.4],
+      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 24L · n = 0.6 · Re = 40 · Cu = 30 · amp = 0.00001',
+      params: {aa: 0.005, q: 1, D: 1e-5, t_scope: 60, alm: 0.05, r: 350, s: 300, n_states: 25, nn: 8000, m_list: [5], zeta: 0, Ur_list: ERA_UR_LIST},
+      values: {t_scope: '60', r: '350', s: '300', n_states: '25', nn: '8000', m_list: '5', Ur_list: '[0.1,50;0.1]', zeta: '0', aa: '0.005', D: '0.00001'},
+      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 3500, nc: 3000},
+      bounds: RAW_ERA.m5.bounds,
       status: '已识别',
-      reason: '非牛顿剪切稀化耦合稳定性示例（脱敏合成数据）',
-      tag: '示例算例',
+      reason: '真实 ERA 特征根轨迹（WMI / WSMI / WSMII 三分支已识别）',
+      tag: '真实特征根',
       error: '',
       revision: 2,
       result: '演示结果-已识别',
-      directory: 'demo://era/ShearThinning_n085_Re45_m5',
-      branches: [
-        {name: '结构模态 (SM)', boxes: [[-0.08, 0.12, 0.38, 2.30]]},
-        {name: '流体尾涡模态 (FM)', boxes: []}
-      ],
+      directory: 'demo://era/35K_24L_n0.6_Re40_Cu30/m=5',
+      branches: RAW_ERA.m5.branches,
       pending: [],
-      points: eraDataNN.points,
-      assigned: eraDataNN.assigned,
-      count: eraDataNN.points.length
+      points: RAW_ERA.m5.points,
+      assigned: RAW_ERA.m5.assigned,
+      count: RAW_ERA.m5.points.length
+    },
+    'demo-era-m10': {
+      id: 'demo-era-m10',
+      submitted: PREV_DATE + ' 20:15:02',
+      completed: PREV_DATE + ' 20:15:18',
+      name: 'ERA/ROM-LSA · 静止初始演化 · 横向自由度 · 35K / 24L · 非牛顿 · 剪切稀化 · n = 0.6 · Re = 40 · Cu = 30 · 扰动 = 0.00001 · m = 10',
+      executionMode: 'serial',
+      submission: 1,
+      pool: 1,
+      order: 2,
+      poolKind: 'serial',
+      labels: ['ERA/ROM-LSA', '静止初始演化', '横向自由度', '35K / 24L', '非牛顿 · 剪切稀化', 'n = 0.6 · Re = 40 · Cu = 30 · 扰动 = 0.00001'],
+      m: 10,
+      program: {id: 'prog-era-demo', version: 5},
+      programName: 'ERA/ROM-LSA · 降阶稳定性',
+      source: 'demo-lsa-nn-45',
+      inputLabel: 'LSA · 静止初始演化 · 固定 · 35K / 24L · n = 0.6 · Re = 40 · Cu = 30 · amp = 0.00001',
+      params: {aa: 0.005, q: 1, D: 1e-5, t_scope: 60, alm: 0.05, r: 350, s: 300, n_states: 25, nn: 8000, m_list: [10], zeta: 0, Ur_list: ERA_UR_LIST},
+      values: {t_scope: '60', r: '350', s: '300', n_states: '25', nn: '8000', m_list: '10', Ur_list: '[0.1,50;0.1]', zeta: '0', aa: '0.005', D: '0.00001'},
+      signal: {dt: 0.005, amp: 1e-5, stop: 12000, nr: 3500, nc: 3000},
+      bounds: RAW_ERA.m10.bounds,
+      status: '待分支识别',
+      reason: '真实 ERA 特征根轨迹，可在下方交互框选模态分支并一键模拟识别',
+      tag: '可交互框选',
+      error: '',
+      revision: 1,
+      result: '演示结果-待识别',
+      directory: 'demo://era/35K_24L_n0.6_Re40_Cu30/m=10',
+      branches: [],
+      pending: RAW_ERA.m10.pending,
+      points: RAW_ERA.m10.points,
+      assigned: RAW_ERA.m10.assigned,
+      count: RAW_ERA.m10.points.length
     }
   };
 
@@ -598,12 +554,12 @@
   // ---------- 4. Synthetic Events Timeline ----------
   const EVENTS = [
     {date: DEMO_DATE, time: '17:40:12', kind: '计算中', name: BATCH_SFD_NN.name, host: '工位一（演示）', text: 'Release|x64 · 峰后残差监测中（t = 280）', event: 'SFD', jobId: 'demo-sfd-nn-45'},
-    {date: DEMO_DATE, time: '13:40:25', kind: '分支识别完成', name: ERA_DETAILS['demo-era-nn-m5'].name, host: '本机', text: '已识别 2 条模态分支（SM / FM）', event: 'ERA', jobId: 'demo-era-nn-m5'},
+    {date: DEMO_DATE, time: '13:40:25', kind: '分支识别完成', name: ERA_DETAILS['demo-era-m5'].name, host: '本机', text: '已识别 3 条模态分支（WMI / WSMI / WSMII）', event: 'ERA', jobId: 'demo-era-m5'},
     {date: DEMO_DATE, time: '11:32:04', kind: '核心数据已同步', name: BATCH_LSA_NN.name, host: '工位二（演示）', text: 'disp.txt、cdcl.txt SHA-256 校验通过', event: 'LSA', jobId: 'demo-lsa-nn-45'},
     {date: DEMO_DATE, time: '10:15:40', kind: '监测恢复', name: '工位', host: '工位一（演示）', text: '已收到连续心跳（pulse.json 轻量摘要）'},
     {date: DEMO_DATE, time: '10:15:18', kind: '监测中断', name: '工位', host: '工位一（演示）', text: '演示异常日志示例：短时网络抖动，15 秒后自动恢复'},
-    {date: PREV_DATE, time: '20:15:18', kind: '计算完成', name: ERA_DETAILS['demo-era-newton-m10'].name, host: '本机', text: '顺序 · 池 1 · 待分支识别', event: 'ERA', jobId: 'demo-era-newton-m10'},
-    {date: PREV_DATE, time: '20:12:44', kind: '分支识别完成', name: ERA_DETAILS['demo-era-newton-m2'].name, host: '本机', text: '已识别 2 条模态分支 · 锁频区间过零点已提取', event: 'ERA', jobId: 'demo-era-newton-m2'},
+    {date: PREV_DATE, time: '20:15:18', kind: '计算完成', name: ERA_DETAILS['demo-era-m10'].name, host: '本机', text: '顺序 · 池 1 · 待分支识别（1134 个特征根）', event: 'ERA', jobId: 'demo-era-m10'},
+    {date: PREV_DATE, time: '20:12:44', kind: '分支识别完成', name: ERA_DETAILS['demo-era-m2'].name, host: '本机', text: '已识别 3 条模态分支（WMI / WMII / SM）· SM 零点 Uᵣ = 3.6、8.5', event: 'ERA', jobId: 'demo-era-m2'},
     {date: PREV_DATE, time: '19:05:11', kind: '核心数据已同步', name: BATCH_LSA_NEWTON.name, host: '工位一（演示）', text: '站内引用 SFD 基流（t = 420）· 脉冲响应同步完成', event: 'LSA', jobId: 'demo-lsa-newton-60'},
     {date: PREV_DATE, time: '14:18:22', kind: '计算完成', name: BATCH_SFD_NEWTON.name, host: '工位一（演示）', text: '峰后残差窗口判据通过（末次残差 4.18e-8 < 5e-7）', event: 'SFD', jobId: 'demo-sfd-newton-60'},
     {date: OLD_DATE, time: '18:20:06', kind: '核心数据已同步', name: BATCH_FOM_NEWTON.name, host: '工位一（演示）', text: '完成 Uᵣ = 3.0～9.0 共 7 组全阶计算与后处理指标汇总', event: 'FOM', jobId: 'demo-fom-ur-6'}
@@ -617,17 +573,18 @@
     const cdcl = [];
 
     if (job.event === 'LSA') {
-      // Synthetic linear impulse response CL(t) well inside ±7e-7, CD ~ steady base drag.
+      // Realistic linear impulse response: sharp initial impulse decay + oscillatory wake mode inside ±7e-7.
       const isGrowing = jobId === 'demo-lsa-newton-60';
-      const sigma = isGrowing ? 0.014 : -0.018;
-      const omega = isGrowing ? 0.78 : 0.72;
+      const sigma = isGrowing ? 0.042 : -0.025;
+      const omega = isGrowing ? 0.84 : 0.76;
       const baseCd = isGrowing ? 1.385 : 1.462;
-      const amp0 = isGrowing ? 1.8e-7 : 5.2e-7;
+      const amp0 = isGrowing ? 4.5e-8 : 5.2e-7;
       for (let i = 0; i <= 600; i++) {
         const t = +(i * 0.1).toFixed(3);
-        const env = amp0 * Math.exp(sigma * t) * (1 - Math.exp(-t / 1.8));
-        const cl = env * Math.sin(omega * t + 0.35);
-        const cd = baseCd + 1.2e-7 * Math.exp(-t / 6) * Math.cos(1.4 * t);
+        const impulse = -0.65 * Math.exp(-t / 0.14);
+        const wake = amp0 * Math.exp(sigma * t) * Math.sin(omega * t - 0.4);
+        const cl = impulse + wake;
+        const cd = baseCd - 0.012 * Math.exp(-t / 0.25) + 1.5e-7 * Math.exp(-t / 8) * Math.cos(1.6 * t);
         disp.push([t, 0, 0]);
         cdcl.push([t, cd, cl]);
       }
