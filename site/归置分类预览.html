@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>归置分类 · FOM · 35K / 24L</title>
+<style>
+:root{--ink:#183a38;--base:#183b38;--sea:#087b68;--muted:#576e69;--border:#cfdbd4;--soft:#edf4ef;--paper:#fff;--mono:Consolas,"Courier New",monospace;color:var(--ink);background:#f2f5f1;font:15px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0}button,input{font:inherit}a{color:var(--sea);text-decoration:none}button,a,label:has(input){cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #d99c44;outline-offset:3px}
+[hidden]{display:none!important}
+.bar{background:var(--base);color:#f1faf5;padding:14px max(20px,calc((100vw - 1440px) / 2));display:flex;align-items:center;gap:12px}
+.mark{display:grid;grid-template:repeat(2,6px)/repeat(2,6px);gap:3px;padding:8px;border:1px solid #7ba99c;border-radius:7px}
+.mark i{background:#badfcd}.mark i:last-child{background:#5a9b89}.brand{font-weight:650;letter-spacing:.06em}.bar small{color:#c7dcd1;margin-left:auto}
+.frame{max-width:1472px;margin:auto;padding:25px 22px 40px;display:grid;grid-template-columns:212px minmax(0,1fr);gap:28px}
+aside{align-self:start;background:#e8efe9;border:1px solid #d9e3da;border-radius:12px;padding:18px 16px}aside h2{font-size:16px;margin:0 0 18px}
+.tree{list-style:none;padding:0;margin:0}.tree li{position:relative;padding:0 0 16px 20px;border-left:1px solid #aabfb3;margin-left:4px}.tree li:last-child{border-color:transparent;padding-bottom:0}.tree li:before{content:"";position:absolute;left:-4px;top:6px;width:7px;height:7px;border-radius:100%;background:#689184}.tree small,.tree strong{display:block}.tree small{color:var(--muted);font-size:12px}.tree strong{font-size:14px;font-weight:600;margin:2px 0 0}.tree-note{border-top:1px solid var(--border);margin:19px 0 0;padding-top:11px;color:var(--muted);font-size:12px}
+main{min-width:0}.crumb{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 9px;flex-wrap:wrap}
+.heading,.panel-head,.controls,.legend,.pills,.mode{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.heading,.panel-head{justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,3vw,39px);letter-spacing:-.035em;line-height:1.12}h2{font-size:19px;letter-spacing:-.02em}h3{font-size:15px}.pills{gap:7px}.pill{display:inline-block;border:1px solid var(--border);padding:3px 9px;border-radius:6px;font-size:12px;background:#f9fbf8;color:#365b50}.params{display:flex;gap:6px 20px;flex-wrap:wrap;margin:13px 0 19px;color:var(--muted);font-size:13px}
+.panel{background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:18px;margin-top:14px;min-width:0}.panel-head{align-items:flex-start;margin-bottom:12px}.sub{color:var(--muted);font-size:13px;margin-top:3px}.legend{gap:12px;color:var(--muted);font-size:12px}.legend span{display:inline-flex;align-items:center;gap:5px}.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--sea)}.dot.hollow{background:var(--paper);border:2px solid #64857b}
+.axis-scroll{overflow-x:auto}.axis-inner{min-width:598px;padding:0 21px}.axis{height:116px;position:relative;font-family:var(--mono);isolation:isolate}.axis:before{content:"";position:absolute;left:0;right:0;top:78px;background:#9bb2a7;height:1px}.tick{position:absolute;top:78px;height:7px;border-left:1px solid #9bb2a7}.tick span{position:absolute;transform:translateX(-50%);top:8px;color:var(--muted);font-size:12px}
+.tick.major{height:10px;border-color:#57796b}.tick.major span{color:var(--ink);font-weight:600}
+.point{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;z-index:2}.point:before{content:"";display:block;width:9px;height:9px;border-radius:50%;background:var(--sea);border:2px solid var(--sea)}.point.empty:before{background:white;border-color:#67897e}.point:hover:before,.point:focus:before{box-shadow:0 0 0 3px #badbcf}.stem{position:absolute;width:1px;background:#c9d9d1;z-index:-1}
+.mode{margin:0;padding:0;border:0;gap:4px}.mode label{display:flex;gap:5px;align-items:center;border-radius:6px;padding:5px 9px;border:1px solid var(--border);font-size:13px;white-space:nowrap}.mode label:has(:checked){background:#e6f2eb;color:#105c49;border-color:#8cb8a4}.mode input{accent-color:var(--sea);margin:0}
+.scroll-table{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:8px;scrollbar-color:#acbfb4 #f2f6f3}
+table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #e1e8e2;white-space:nowrap}
+th{background:#eff4ef;color:#3a584d;font-size:12px;font-weight:600;position:sticky;top:0;z-index:2}td{font:13px/1.45 var(--mono);height:37px}
+tbody tr:nth-child(even){background:#fbfcfa}tbody tr:hover{background:#eff7f0}
+#matrix tbody th,#matrix thead th:first-child{position:sticky;left:0;z-index:1;background:#f7faf6;box-shadow:1px 0 0 var(--border)}#matrix thead th:first-child{z-index:3;top:0}
+#matrix tbody th{top:auto}#matrix th small,.item-key{display:block;font:11px/1.4 var(--mono);color:var(--muted)}
+.speed-link{display:inline-block;padding:2px 5px;color:#06634f;font:600 14px/1.55 var(--mono);text-decoration:underline;text-underline-offset:3px}
+.minor{font-size:13px;color:var(--muted)}summary{cursor:pointer}.settings{margin-top:10px;font-size:13px;color:var(--muted)}
+.button{border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--ink);padding:5px 10px;font-size:13px}.button[aria-pressed="true"]{background:var(--base);color:white}.button:disabled{opacity:.4;cursor:default}
+.traces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.trace{padding:10px 11px;border:1px solid #deebe1;background:#f8fbf8;border-radius:8px}.trace h3{font-size:13px}
+#sweep-panel .button[aria-pressed="true"]{background:#e0eee5;border-color:#689482;font-weight:700}
+#sweep-panel .traces{margin-top:12px}
+#sweep-panel .trace canvas{height:130px}
+#sweep-panel select{max-width:100%}
+canvas{width:100%;height:110px;display:block}.trace small{display:block;color:var(--muted);font-size:11px;text-align:center}
+#detail-results td:first-child,#detail-results td:nth-child(2){font-family:inherit}.detail-group{color:var(--muted);font-size:12px}
+#hover-preview{position:fixed;pointer-events:none;z-index:12;width:min(280px,calc(100vw - 16px));padding:11px 14px;background:#fff;border:1px solid #abc3b6;border-radius:9px;box-shadow:0 6px 24px #152f2a22}
+.hover-title{display:flex;justify-content:space-between;align-items:baseline}.hover-trace{display:grid;grid-template-columns:3em 1fr;align-items:center;color:var(--muted);font-size:12px}.hover-trace canvas{height:29px}
+.no-results{padding:16px;color:var(--muted);font-size:14px}.detail-tools{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:820px){.frame{grid-template-columns:minmax(0,1fr);padding:15px 12px;gap:13px}aside{padding:10px 14px}aside h2{font-size:13px;margin:0 0 5px}.tree{display:flex;flex-wrap:wrap;gap:3px 8px}.tree li{padding:0!important;border:0;margin:0}.tree li:before,.tree small,.tree-note{display:none}.tree li:not(:last-child):after{content:" › ";color:var(--muted)}.tree strong{display:inline;font-size:12px}.panel{padding:13px}.bar{padding:11px 14px}}
+.embedded .bar{display:none}
+.embedded .frame{max-width:none;padding:0;gap:15px;grid-template-columns:minmax(0,1fr)}
+.embedded aside{padding:11px 15px}
+.embedded aside h2,.embedded .tree-note{display:none}
+.embedded .tree{display:flex;flex-wrap:wrap;gap:3px 11px}
+.embedded .tree li{padding:0;border:0;margin:0}
+.embedded .tree li:before,.embedded .tree small{display:none}
+.embedded .tree li:not(:last-child):after{content:" › ";color:var(--muted)}
+.embedded .tree strong{display:inline;font-size:13px}
+.embedded .scroll-table{max-height:480px}
+#archive-name{font-size:clamp(22px,2.6vw,31px);line-height:1.25;overflow-wrap:anywhere}
+[data-speed-state="normal"]{--point-color:var(--sea)}
+[data-speed-state="running"],[data-speed-state="paused"]{--point-color:#2563ad}
+[data-speed-state="unavailable"]{--point-color:#b23d38}
+[data-speed-state="waiting"]{--point-color:#606e6a}
+[data-speed-state="review"]{--point-color:#9a5b0c}
+.point[data-speed-state]:before,.dot[data-speed-state]{background:var(--point-color);border:2px solid var(--point-color)}
+.point.empty[data-speed-state="normal"]:before,.dot.hollow[data-speed-state="normal"],
+.point[data-speed-state="paused"]:before,.dot[data-speed-state="paused"]{background:var(--paper)}
+.speed-link[data-speed-state],#detail-summary[data-speed-state],#matrix td[data-speed-state]{color:var(--point-color)}
+#live-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#edf4ef;border-radius:8px}
+#live-actions .sub{margin:0;flex:1 1 18em}
+#finish-run{background:var(--base);border-color:var(--base);color:#fff}
+.unavailable-note{color:#a53833}
+#mark-form{margin:10px 0 0}
+#mark-form input{font:inherit;color:inherit;border:1px solid var(--border);border-radius:6px;padding:5px 8px;max-width:100%}
+#run-choice{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14px;color:var(--muted)}
+#run-choice select{max-width:100%;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--border);border-radius:6px;padding:6px}
+.params,.sub,.tree li,.settings,.hover-title,#run-choice{overflow-wrap:anywhere;min-width:0}
+.hover-title{gap:6px;flex-wrap:wrap}
+#result-file code{display:block;overflow-wrap:anywhere;white-space:normal;user-select:all}
+#result-warning,#trace-note{margin-bottom:10px}
+#detail-results td{white-space:normal;overflow-wrap:anywhere}
+#detail-results td:last-child{min-width:105px;max-width:28em}
+#matrix th small{max-width:22em;white-space:normal;overflow-wrap:anywhere}
+#matrix td.run-label{font-family:inherit;white-space:normal;overflow-wrap:anywhere;max-width:20em;min-width:8em}
+#matrix td.read-error{color:#a53833}
+#run-choice select:focus-visible{outline:3px solid #d99c44;outline-offset:3px}
+#axis-panel:has(.panel-head[hidden]) .settings{margin-top:0}
+.post-stale{color:#825918;font-weight:600}
+#delete-record{color:#983c36}
+#post-history .scroll-table{max-height:340px}
+#post-history td,#post-history th{white-space:normal;min-width:8em}
+#post-history td{overflow-wrap:anywhere}
+#post-history .history-settings td{font-family:inherit;color:var(--muted)}
+.sfd-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));margin:12px 0}.sfd-grid svg{display:block;width:100%}
+#residual{margin-top:14px}#residual strong{color:var(--point-color)}#template-picker{font-size:13px}#template-picker select{max-width:100%;padding:6px 28px 6px 10px}
+</style>
+</head>
+<body>
+<header class="bar"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand">流体计算工作台</span><small>本地预览 · 示例数据</small></header>
+<div class="frame">
+<aside aria-label="归置分类层级"><h2>归置分类</h2>
+<ol class="tree">
+<li><small>计算事件</small><strong id="archive-event">全阶模型 · FOM</strong></li>
+<li><small>演化方式</small><strong id="archive-evolution">静止初始演化</strong></li>
+<li><small>演化自由度</small><strong id="archive-dof">横向自由度</strong></li>
+<li><small>网格与计算域</small><strong id="archive-mesh">35K · 下游长度 24</strong></li>
+<li><small>流体类型</small><strong id="archive-fluid-type">牛顿流体</strong></li>
+<li><small>流变参数与雷诺数</small><strong id="archive-fluid">n = 1 · Re = 60</strong></li>
+<li><small>结构参数</small><strong id="archive-mass">质量比 m = 2</strong></li>
+</ol><p class="tree-note">工况及流速按给定条件展示。后处理数值、完成分布和曲线均为示意。</p></aside>
+<main>
+<section id="overview" aria-label="工况总览" hidden>
+<p class="crumb">归置分类 <span>›</span> 工况总览</p>
+<div class="heading"><h1 id="archive-name">FOM · 35K / 24L · n = 1 · Re = 60 · m = 2</h1><div class="pills"><span class="pill" id="archive-program">横向自由振动</span></div></div>
+<div class="params"><span id="archive-duration-set">设定时长 <b id="archive-duration">500</b></span><span id="archive-dt-set">时间步长 <b id="archive-dt">0.005</b></span><span>已归置 <b id="archive-count">30 个流速</b></span></div>
+<section class="panel" id="sweep-panel" hidden>
+  <div class="panel-head"><div><h2>连续演化时程</h2><p class="sub" id="sweep-window"></p></div>
+    <label>计算记录 <select id="sweep-record"></select></label></div>
+  <div id="sweep-windows" class="controls" aria-label="选择预览区间"></div>
+  <p id="sweep-trace-note" class="sub" role="status"></p>
+  <div class="traces" id="sweep-traces"></div>
+  <div class="detail-tools">
+    <button class="button" id="sweep-continue" hidden>登记续算</button>
+    <button class="button" id="sweep-restart" hidden>登记重算</button>
+  </div>
+</section>
+<section class="panel" id="axis-panel"><div class="panel-head"><div><h2>折合流速覆盖图</h2><p class="sub">刻度间距 0.5 · 按 Uᵣ 实际位置标点，点击查看详情</p></div>
+<div class="legend"><span><i class="dot" data-speed-state="normal"></i><span id="legend-results">已有后处理示例</span></span><span><i class="dot hollow" data-speed-state="normal"></i>仅完成计算</span><span><i class="dot" data-speed-state="running"></i>正在计算</span><span><i class="dot" data-speed-state="unavailable"></i>无法计算</span><span id="legend-review" hidden><i class="dot" data-speed-state="review"></i>待复核或重试</span><span id="legend-pending" hidden><i class="dot" data-speed-state="waiting"></i>等待或切换中</span><span id="legend-paused" hidden><i class="dot" data-speed-state="paused"></i>已暂停</span></div></div>
+<div class="axis-scroll" tabindex="0"><div class="axis-inner"><div class="axis" id="axis" role="group" aria-label="折合流速，从 1 到 12"></div></div></div>
+<p class="sub" id="axis-range-note" hidden></p>
+<details class="settings" id="archive-settings-box"><summary>计算与输出设置</summary><p id="archive-settings">无量纲时长 500，Δt = 0.005。输出间隔（计算步）为 bin 2500，plt 5000，disp 20，cdcl 20。</p></details></section>
+<section class="panel" id="matrix-panel"><div class="panel-head"><div><h2>后处理总表</h2><p class="sub" id="matrix-count"></p></div><fieldset class="mode" id="overview-mode" aria-label="总表项目显示模式"></fieldset></div>
+<div class="scroll-table" tabindex="0" aria-label="流速结果矩阵，可横向和纵向滚动"><table id="matrix" aria-label="当前工况的各流速后处理示例"><thead></thead><tbody></tbody></table></div></section>
+</section>
+<section id="detail" aria-label="计算记录详情" hidden>
+<p class="crumb"><a href="#overview" id="archive-back">工况总览</a><span>›</span><span id="detail-crumb">流速详情</span></p>
+<div class="heading"><h1 id="detail-title"></h1><div class="controls"><button class="button" id="previous">上一个流速</button><button class="button" id="next">下一个流速</button><button class="button" id="pick-post" hidden>数据后处理</button></div></div>
+<div class="params"><span id="archive-detail-name">FOM · 35K / 24L · n = 1 · Re = 60 · m = 2</span><span id="detail-duration-set">设定时长 <b id="detail-duration">500</b></span><span id="detail-summary"></span></div>
+<label id="run-choice" hidden>计算记录<select id="detail-run"></select></label>
+<p class="sub unavailable-note" id="unavailable-reason" hidden></p>
+<details id="history-source" hidden><summary></summary><p class="sub" style="overflow-wrap:anywhere"></p></details>
+<div id="live-actions" hidden>
+  <p class="sub" id="live-hint" role="status"></p>
+  <div class="controls">
+    <button class="button" id="retry-run" hidden></button>
+    <button class="button" id="pause-run" hidden>暂停计算</button>
+    <button class="button" id="resume-run" hidden>继续计算</button>
+    <button class="button" id="finish-run" hidden>提前结束并保留结果</button>
+  </div>
+</div>
+<section class="panel"><div class="panel-head"><div><h2 id="trace-title">原始时程预览</h2><p class="sub" id="trace-caption">示意占位曲线 · 三图共用无量纲时间轴</p></div><label id="template-picker" hidden>展示模板 <select id="view-template"><option value="both" selected>时程与收敛</option><option value="residual">残差与收敛情况</option><option value="raw">原始时程</option></select></label><div class="controls" id="trace-controls"><button class="button" id="full-time" aria-pressed="true">完整时程</button><button class="button" id="end-time" aria-pressed="false">末段 20%</button></div></div><p class="sub" id="trace-note" role="status" hidden></p><div class="traces" id="traces"></div><div id="residual" role="status" hidden></div></section>
+<section class="panel" id="review-actions" hidden>
+  <div class="panel-head"><div><h2>检查结果后的操作</h2><p class="sub" id="review-note">确认时程达到研究要求后，再提交后处理。</p></div>
+  <div class="controls"><button class="button" id="continue-run">登记续算</button><button class="button" id="restart-run">登记重算</button><button class="button" id="edit-unavailable" hidden>标记为无法计算</button><button class="button" id="delete-record" hidden>删除</button></div></div>
+  <details id="mark-choices"><summary>标记为无法计算</summary><div class="controls" id="mark-form"><label>原因（可选） <input id="mark-reason" maxlength="120"></label><button class="button" id="mark-unavailable">确认标红</button><button class="button" id="unmark" hidden>撤销标记</button></div></details>
+</section>
+<section class="panel"><div class="panel-head"><div><h2 id="detail-result-title">该流速的后处理项目</h2><p class="sub" id="detail-count"></p></div><fieldset class="mode" id="detail-mode" aria-label="详情项目显示模式"></fieldset></div>
+<div class="panel-head" id="post-stale-note" hidden><p class="sub post-stale">待更新 · 当前表格保留上次后处理的指标</p><button class="button" id="refresh-post" hidden>按原项目刷新</button></div>
+<p id="result-warning" class="sub unavailable-note" role="status" hidden></p>
+<div class="scroll-table"><table id="detail-results"><thead><tr><th>类别</th><th>项目 / 脚本字段</th><th>结果（示例）</th></tr></thead><tbody></tbody></table></div><p id="no-results" class="no-results" hidden>此流速尚无后处理示例。选择“显示全部项目”可查看项目目录。</p></section>
+<details class="settings" id="result-file" hidden><summary>Excel 结果文件</summary><code></code></details>
+<section class="panel" id="post-history" hidden>
+  <div class="panel-head"><h2>旧版后处理对比</h2></div>
+  <div class="scroll-table" tabindex="0" aria-label="历次后处理结果对比"><table><thead></thead><tbody></tbody></table></div>
+</section>
+</section>
+</main></div>
+<div id="hover-preview" hidden aria-hidden="true"><div class="hover-title"><strong id="hover-speed"></strong><small class="minor">时程示意</small></div><div id="hover-traces"></div></div>
+<script src="demo-mock-api.js"></script>
+<script>
+'use strict';
+const parameters = new URLSearchParams(location.search);
+const embedded = parent !== window && parameters.get('embedded') === '1';
+const live = embedded && (Boolean(window.__DEMO_MOCK__) || location.protocol === 'http:');
+const ref = parameters.get('ref');
+if (embedded) document.documentElement.classList.add('embedded');
+const $ = id => document.getElementById(id);
+const make = (tag, className, value) => {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (value !== undefined) element.textContent = value;
+  return element;
+};
+// Integer tenths keep the sorted keys exact throughout navigation and filtering.
+const sampleSpeeds = Array.from(new Set([...Array.from({length:21}, (_,i) => 20 + 5*i),
+  36,37,38,39,76,77,78,79,81])).sort((a,b) => a-b);
+let speeds = sampleSpeeds, caseName = $('archive-name').textContent, duration = 500, ready = !embedded;
+let marks = {};
+let points = {};
+let dof = 'y', lsaPreview = false;
+const LSA_END = 60, LSA_CL_LIMIT = 7e-7;
+const lsaRangeText = limit => '±'+Math.round(limit*1e7)+'×10⁻⁷';
+const lsaAxes = 'CL '+lsaRangeText(LSA_CL_LIMIT)+' · CD 自动缩放';
+const isFixed = () => dof==='fixed';
+const present = value => value!=null && String(value).trim()!=='';
+const shown = (value,placeholder='—') => present(value) ? value : placeholder;
+const evolutionLabels = {rest:'静止初始演化',frozen:'冻结黏度场演化',up:'连续演化-递增',down:'连续演化-递减'};
+const dofLabels = {fixed:'固定',y:'横向自由度',xy:'双自由度'};
+const pointAt = speed => points[Number(displaySpeed(speed))];
+const timeText = value=>String(Number(Number(value).toPrecision(9)));
+const hasTrace = point=>!point.resultsOnly && (point.archived || point.previewAt>0);
+const traceKey = point=>point.id+'@'+(point.archived?'final':point.previewAt);
+function speedState(speed) {
+  const point=pointAt(speed);
+  if (Object.hasOwn(marks,String(Number(displaySpeed(speed)))) || point?.unavailable || point?.status==='无法计算') return 'unavailable';
+  if (point?.outcome?.includes('收敛待复核') || point?.retryLabel || ['计算异常','待核实'].includes(point?.status)) return 'review';
+  if (!live || point?.archived || point?.status==='待后处理') return 'normal';
+  if (point?.status==='计算中') return 'running';
+  if (point?.status==='已暂停') return 'paused';
+  return 'waiting';
+}
+function statusText(point) {
+  if (point.unavailable) return '无法计算';
+  if (point.historical) return '';
+  const status=point.status==='待后处理' && !point.archived?'待同步':point.status;
+  const early=point.early?'提前结束'+(present(point.progress)?'（t = '+timeText(point.progress)+'）':''):'';
+  const review=point.outcome?.includes('收敛待复核')?'收敛待复核':'';
+  return [early,review,point.archived?'':status,!point.archived && !point.online?'监测暂停':''].filter(present).join(' · ');
+}
+const runLabel = point => [point.historical?'历史导入':'',point.execution?'第 '+point.execution+' 次':'',
+  statusText(point),point.label,point.resultsOnly?'仅有后处理结果':''].filter(present).join(' · ') || '早期记录';
+const runInfo = point => [runLabel(point),'Δt = '+shown(point.dt),'β = '+shown(point.beta),
+  !isFixed() && present(point.release)?'释放 t = '+point.release:'',point.host].filter(present).join(' · ');
+const displaySpeed = speed => Number.isInteger(speed) ? (speed / 10).toFixed(1) : String(Number((speed / 10).toPrecision(12)));
+const speedTitle = speed => isFixed() ? '固定工况' : 'Uᵣ = '+displaySpeed(speed);
+let catalog = [];
+function metric(group, key, label) { catalog.push({group,key,label}); }
+const signals = [
+  ['x','顺流位移'],['y','横向位移'],['cd','阻力系数'],['cl','升力系数']
+];
+const statistics = [['bar','均值'],['max1','半极差'],['max2','去均值最大绝对幅值'],
+  ['rms','总均方根'],['std','脉动均方根'],['fft','FFT 幅值'],['psd','PSD 主频对应幅值']];
+for (const [signal,name] of signals) {
+  for (const [suffix,label] of statistics) metric('振幅与统计','A'+signal+'_'+suffix,name+' · '+label);
+}
+metric('频率','f_n','结构固有频率');
+for (const [signal,name] of signals) {
+  for (const method of ['fft','psd']) {
+    const key = 'f'+signal+'_'+method;
+    metric('频率',key,name+' · '+method.toUpperCase()+' 主频');
+    metric('频率比',key+'/f_n',name+' · '+method.toUpperCase()+' 频率比');
+  }
+}
+metric('相位','Phi_CDX','阻力–顺流位移相位差（°）');
+metric('相位','Phi_CLY','升力–横向位移相位差（°）');
+metric('相位','Phi_CLY_at_fy_fft','位移主频处的升力–位移相位（°）');
+metric('相位','Phi_CLY_at_fcl_fft','升力主频处的升力–位移相位（°）');
+metric('相位判据','Phi_CLY_frequency_split','主频分离标志');
+metric('相位判据','Phi_CLY_split_threshold','主频分离阈值');
+metric('分析窗口','Analysis_Time_Start','截取起始时间');
+metric('分析窗口','Analysis_Time_End','截取终止时间');
+metric('分段信息','Segment ID','分段编号');
+for (const method of ['PSD','STFT','CWT','HHT']) {
+  for (const [signal,name] of signals) metric('分析图件',method+' · '+signal,name+' · '+method+' 图件');
+}
+const standardCatalog = catalog.slice();
+function configureCatalog() {
+  const keys = new Set();
+  for (const row of results.values()) for (const key of Object.keys(row)) if (present(row[key])) keys.add(key);
+  for (const point of Object.values(points)) {
+    for (const version of point.postHistory ?? []) {
+      for (const [key,value] of Object.entries(version.metrics ?? {})) if (present(value)) keys.add(key);
+    }
+  }
+  // Fixed-cylinder results have no structural frequency, displacement or phase reference.
+  // Preserve any additional, explicitly recorded workbook columns exactly as received.
+  catalog = standardCatalog.filter(item=>{
+    if (keys.has(item.key) || !isFixed()) return true;
+    return /^(?:A(?:cl|cd)_|f(?:cl|cd)_(?:fft|psd)$|Analysis_Time_|Segment ID$)/.test(item.key) ||
+      item.group==='分析图件' && / · c[ld]$/.test(item.key);
+  });
+  const known = new Set(catalog.map(item=>item.key));
+  for (const key of keys) if (!known.has(key)) metric('Excel 扩展字段',key,'其他指标');
+}
+// Synthetic, sparse fixtures only. An absent property means unprocessed; zero is a result.
+function sampleRow(speed,i) {
+  const u = speed/10, row = {};
+  if (i%7 !== 0) {
+    row.Ay_max1 = (0.08 + 0.27*Math.exp(-Math.pow((u-7.5)/2,2))).toFixed(4);
+    row.Acl_max1 = (0.43 + 0.04*Math.cos(u)).toFixed(4);
+    row.Acd_bar = (1.14 + 0.03*Math.sin(u)).toFixed(4);
+    if (i%3 !== 0) row.fy_fft = (0.14 + 0.004*Math.cos(u)).toFixed(4);
+    if (i%4 !== 0) row.fcl_fft = (0.14 + 0.004*Math.sin(u)).toFixed(4);
+    if (i%2 === 0) row.Phi_CLY = i===2 ? 0 : (19*Math.sin(u/2)).toFixed(2);
+  }
+  return row;
+}
+const sampleResults = new Map(live ? [] : sampleSpeeds.map((speed,i) => [speed,sampleRow(speed,i)]));
+let results = sampleResults;
+const has = (row,key) => Object.hasOwn(row,key) && present(row[key]);
+const used = speed => Object.values(results.get(speed)).filter(present).length;
+const modes = {overview:'processed',detail:'processed'};
+let selected = null, endOnly = false, focusReturn = null, hoverAnchor = null;
+let overviewY = 0, overviewAxisX = 0;
+function modeControls(view,render) {
+  for (const [value,caption] of [['processed','仅显示已处理'],['all','显示全部项目']]) {
+    const label = make('label'), input = make('input');
+    input.type='radio'; input.name=view+'-filter'; input.value=value; input.checked=value===modes[view];
+    input.addEventListener('change',() => {modes[view]=value; hidePreview(); render();});
+    label.append(input,document.createTextNode(caption)); $(view+'-mode').append(label);
+  }
+}
+function speedLink(speed,axisPoint) {
+  const state = speedState(speed), unavailable = state==='unavailable';
+  const point=live ? pointAt(speed) : null;
+  const className=axisPoint ? 'point'+(used(speed)?'':' empty'):'speed-link';
+  const a=make('a',className,axisPoint?undefined:isFixed()?'查看详情':displaySpeed(speed));
+  a.dataset.speedState=state;
+  a.href='#ur='+(isFixed()?'0':displaySpeed(speed)); a.dataset.speed=speed;
+  a.setAttribute('aria-label',(isFixed()?'查看固定工况详情':'查看折合流速 '+displaySpeed(speed)+' 的详情')+
+    (unavailable?'，无法计算':point && statusText(point)?'，'+statusText(point):''));
+  a.addEventListener('click',()=>{ focusReturn={speed,axisPoint}; hidePreview(); });
+  a.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch') showPreview(a,speed);});
+  a.addEventListener('pointerleave',hidePreview);
+  a.addEventListener('focus',()=>showPreview(a,speed)); a.addEventListener('blur',hidePreview);
+  return a;
+}
+function buildAxis() {
+  const axis=$('axis');
+  const viewport=axis.closest('.axis-scroll');
+  const scrollLeft=viewport.scrollLeft;
+  axis.replaceChildren();
+  $('axis-panel').querySelector('.panel-head').hidden=isFixed();
+  viewport.hidden=isFixed();
+  $('axis-panel').hidden=isFixed() && $('archive-settings-box').hidden;
+  if (isFixed()) { $('axis-range-note').hidden=true; return; }
+  $('legend-review').hidden=!speeds.some(speed=>speedState(speed)==='review');
+  $('legend-pending').hidden=!speeds.some(speed=>speedState(speed)==='waiting');
+  $('legend-paused').hidden=!speeds.some(speed=>speedState(speed)==='paused');
+  const tickStep=5; // The axis uses Ur multiplied by 10, so each tick is 0.5.
+  const extendedLow=Math.min(10,Math.floor((speeds[0]??10)/tickStep)*tickStep);
+  const extendedHigh=Math.max(120,Math.ceil((speeds.at(-1)??120)/tickStep)*tickStep);
+  const largeRange=(extendedHigh-extendedLow)/tickStep>2048;
+  const low=largeRange?10:extendedLow,high=largeRange?120:extendedHigh;
+  const visibleSpeeds=largeRange?speeds.filter(speed=>speed>=low && speed<=high):speeds;
+  $('axis-range-note').hidden=!largeRange;
+  if (largeRange) $('axis-range-note').textContent='范围过大，数轴显示 1–12。其余 '+(speeds.length-visibleSpeeds.length)+' 个流速可从下表查看。';
+  const intervals=(high-low)/tickStep;
+  const width=Math.max(640,intervals*34+42);
+  axis.parentElement.style.minWidth=width+'px';
+  const position = speed => (speed-low)/(high-low)*100+'%';
+  axis.setAttribute('aria-label','折合流速范围 '+displaySpeed(low)+' 至 '+displaySpeed(high)+'，刻度间距 0.5');
+  const fragment=document.createDocumentFragment();
+  for(let i=0;i<=intervals;i++) {
+    const value=low+i*tickStep;
+    const tick=make('div',value%10===0?'tick major':'tick');
+    tick.style.left=position(value);
+    tick.append(make('span','',displaySpeed(value).replace(/\.0$/,'')));
+    fragment.append(tick);
+  }
+  const lastAtLane=[-Infinity,-Infinity,-Infinity];
+  const gap=(high-low)/33;
+  for(const s of visibleSpeeds) {
+    const availableLane=lastAtLane.findIndex(last=>s-last>=gap);
+    const lane=availableLane<0 ? lastAtLane.indexOf(Math.min(...lastAtLane)) : availableLane;
+    lastAtLane[lane]=s;
+    const y=[62,41,20][lane];
+    const x=position(s);
+    const stem=make('div','stem');stem.style.cssText='left:'+x+';top:'+y+'px;height:'+(78-y)+'px';
+    const dot=speedLink(s,true);dot.style.left=x;dot.style.top=y+'px';fragment.append(stem,dot);
+  }
+  axis.append(fragment);
+  viewport.scrollLeft=scrollLeft;
+}
+function renderMatrix() {
+  const columns=modes.overview==='all'?catalog:catalog.filter(item => speeds.some(s => has(results.get(s),item.key)));
+  const table=$('matrix'),head=make('tr'),body=document.createDocumentFragment();
+  head.append(make('th','',isFixed()?'固定工况':'Uᵣ'));
+  if (live) head.append(make('th','','计算记录'),make('th','','来源工位'),make('th','','设定时长'),make('th','','时间步长 Δt'),make('th','','黏度比 β'));
+  const showRelease=live && !isFixed() && speeds.some(speed=>present(pointAt(speed).release));
+  if (showRelease) head.append(make('th','','释放时刻'));
+  for(const {label,key} of columns) {
+    const th=make('th','',label); th.scope='col';th.append(make('small','',key));head.append(th);
+  }
+  for(const speed of speeds) {
+    const tr=make('tr'),th=make('th');th.scope='row';th.append(speedLink(speed,false));tr.append(th);
+    if (live) {
+      const point=pointAt(speed);
+      const count=point.runs.length;
+      const markedOthers=point.runs.filter(run=>run.id!==point.id && run.unavailable).length;
+      const run=runLabel(point)+(count>1?'（共 '+count+' 份）':'')+
+        (point.postState==='待更新'?' · 后处理待更新':'')+
+        (markedOthers?' · 另 '+markedOthers+' 次标红':'')+(point.resultError?' · Excel 读取异常':'');
+      const cell=make('td',point.resultError?'run-label read-error':'run-label',run);
+      if (!point.resultError) cell.dataset.speedState=speedState(speed);
+      if (point.resultError) cell.title=point.resultError;
+      tr.append(cell,make('td','',shown(point.host)),make('td','',shown(point.duration)),make('td','',shown(point.dt)),make('td','',shown(point.beta)));
+      if (showRelease) tr.append(make('td','',shown(point.release)));
+    }
+    for(const {key} of columns) tr.append(make('td','',results.get(speed)[key]??''));
+    body.append(tr);
+  }
+  table.tHead.replaceChildren(head);table.tBodies[0].replaceChildren(body);
+  $('matrix-count').textContent=(isFixed()?'固定工况':speeds.length+' 个已归置流速')+' · 当前显示 '+columns.length+' / '+catalog.length+' 项 · 空白表示暂无结果';
+}
+const allChannels=[
+  {short:'x',name:'顺流位移 x',source:'disp',column:1,color:'#825799',lsaLimit:5e-7},
+  {short:'y',name:'横向位移 y',source:'disp',column:2,color:'#177865',lsaLimit:5e-7},
+  {short:'Cᴸ',name:'升力系数 Cₗ',source:'cdcl',column:2,color:'#376d9b',lsaLimit:LSA_CL_LIMIT},
+  {short:'Cᴰ',name:'阻力系数 Cᴅ',source:'cdcl',column:1,color:'#aa6843'}
+];
+let channels=allChannels.slice(1);
+let sweepRuns=[], sweepRun=null, sweepStage=0, sweepRequest=null, sweepDataKey='', sweepRequested=null;
+const sweepData=new Map();
+const displayTime=t=>Number(Number(t).toPrecision(11)).toString();
+function currentSweepKey(){
+  return sweepRun?sweepRun.id+'@'+(sweepRun.archived?'final':sweepRun.previewAt)+'/'+sweepStage:'';
+}
+function showSweep(info) {
+  sweepRuns=info.sweeps||[];
+  const panel=$('sweep-panel');
+  panel.hidden=!sweepRuns.length;
+  const sweepOnly=!!sweepRuns.length && !speeds.length;
+  $('axis-panel').hidden=sweepOnly || (isFixed() && $('archive-settings-box').hidden);
+  $('matrix-panel').hidden=sweepOnly;
+  if(panel.hidden){sweepRun=null;sweepRequest?.abort();return;}
+  const changed=info.requestedSweep!==sweepRequested;
+  sweepRequested=info.requestedSweep;
+  const chosen=(changed && sweepRuns.find(run=>run.id===info.requestedSweep)) ||
+    sweepRuns.find(run=>run.id===sweepRun?.id) || sweepRuns.at(-1);
+  if(chosen.id!==sweepRun?.id)sweepStage=0;
+  sweepRun=chosen;
+  const pick=$('sweep-record');
+  const options=sweepRuns.map(run=>'第 '+run.execution+' 次 · '+run.host+' · '+run.status);
+  if(pick.options.length!==options.length || options.some((s,i)=>s!==pick.options[i]?.textContent))
+    pick.replaceChildren(...options.map((s,i)=>new Option(s,sweepRuns[i].id)));
+  pick.value=chosen.id;
+  $('archive-count').textContent=sweepRuns.length+' 条连续演化记录'+(speeds.length?' · '+speeds.length+' 个独立历史流速':'');
+  renderSweep();
+}
+$('sweep-record').onchange=e=>{
+  sweepRun=sweepRuns.find(run=>run.id===e.target.value);
+  sweepStage=0;
+  renderSweep();
+};
+for(const action of ['continue','restart']){
+  $('sweep-'+action).onclick=()=>parent.postMessage({type:'research-sweep-submit',job:sweepRun.id,action,ref},location.protocol==='file:'?'*':location.origin);
+}
+function renderSweep() {
+  if(!sweepRun)return;
+  const stage=sweepRun.stages[sweepStage-1];
+  $('sweep-window').textContent=stage?
+    '第 '+sweepStage+' 段 · Uᵣ = '+stage.speed+' · '+stage.start+' < t ≤ '+stage.end:
+    '全程 · '+sweepRun.stages.length+' 段 · 设定结束时刻 '+sweepRun.duration;
+  const windows=$('sweep-windows');
+  const renderedKey=sweepRun.id+'/'+sweepStage+'/'+sweepRun.archived;
+  if(windows.dataset.key!==renderedKey){
+    windows.dataset.key=renderedKey;
+    const labels=['全程',...sweepRun.stages.map((stage,i)=>'第 '+(i+1)+' 段 · Uᵣ '+stage.speed)];
+    windows.replaceChildren(...labels.map((label,i)=>{
+      const button=make('button','button',label);
+      button.type='button';
+      button.disabled=i>0 && !sweepRun.archived;
+      button.setAttribute('aria-pressed',String(i===sweepStage));
+      button.onclick=()=>{sweepStage=i;renderSweep();};
+      return button;
+    }));
+  }
+  $('sweep-continue').hidden=$('sweep-restart').hidden=!sweepRun.canReplace;
+  const key=currentSweepKey();
+  const canRead=sweepRun.archived || (!sweepStage && sweepRun.previewAt>0);
+  if(!canRead){
+    $('sweep-trace-note').textContent=sweepRun.status+' · 分段时程将在本机核心数据同步后开放';
+    $('sweep-traces').replaceChildren();
+  } else if(sweepData.has(key)){
+    paintSweep();
+  } else if(sweepDataKey!==key){
+    sweepRequest?.abort();
+    const request=new AbortController();
+    sweepRequest=request;
+    sweepDataKey=key;
+    $('sweep-trace-note').textContent='正在读取时程…';
+    $('sweep-traces').replaceChildren();
+    const suffix=sweepStage?'?stage='+sweepStage:'';
+    fetch('/api/traces/'+encodeURIComponent(sweepRun.id)+suffix,{signal:request.signal,cache:'no-store'})
+      .then(response=>{if(!response.ok)throw Error();return response.json();})
+      .then(data=>{
+        if(request.signal.aborted)return;
+        sweepData.set(key,data);
+        if(sweepData.size>12)sweepData.delete(sweepData.keys().next().value);
+        if(key===currentSweepKey())paintSweep();
+      })
+      .catch(()=>{
+        if(!request.signal.aborted && key===currentSweepKey())$('sweep-trace-note').textContent='时程读取失败，请核对本机仓库。';
+      }).finally(()=>{if(sweepRequest===request)sweepDataKey='';});
+  }
+}
+function paintSweep(){
+  const charts=$('sweep-traces');
+  const data=sweepData.get(currentSweepKey());
+  if(!sweepRun || !data || $('sweep-panel').hidden || $('overview').hidden)return;
+  const stage=sweepRun.stages[sweepStage-1];
+  const selected=sweepRun.dof==='xy'?allChannels:allChannels.slice(1);
+  const t0=Number(stage?.start||0);
+  const last=Math.max(0,...['disp','cdcl'].map(k=>data[k]?.at(-1)?.[0]||0));
+  const t1=Number(stage?.end||last||sweepRun.duration);
+  $('sweep-trace-note').textContent=last?(sweepStage?'按原始采样时间截取 · 保留全程时间坐标':'竖线为阶段切换时刻'):'该区间暂无时程采样';
+  if(charts.dataset.series!==currentSweepKey() || !charts.childElementCount){
+    charts.dataset.series=currentSweepKey();
+    charts.replaceChildren(...selected.map(ch=>{
+      const card=make('div','trace');
+      const canvas=make('canvas');
+      canvas.setAttribute('role','img');
+      canvas.setAttribute('aria-label',ch.name+' · '+(stage?'第 '+sweepStage+' 段':'全程'));
+      card.append(make('h3','',ch.name),canvas);
+      return card;
+    }));
+  }
+  const canvases=charts.querySelectorAll('canvas');
+  for(const [i,channel] of selected.entries()){
+    const canvas=canvases[i];
+    const width=canvas.clientWidth,height=canvas.clientHeight,dpr=devicePixelRatio||1;
+    if(!width || !height)continue;
+    canvas.width=Math.round(width*dpr);
+    canvas.height=Math.round(height*dpr);
+    const ctx=canvas.getContext('2d');
+    ctx.scale(dpr,dpr);
+    const rows=data[channel.source]||[];
+    ctx.font='11px Consolas, monospace';
+    ctx.fillStyle='#536a62';
+    if(!rows.length){ctx.fillText('暂无采样点',6,26);continue;}
+    let low=Infinity,high=-Infinity;
+    for(const row of rows){
+      low=Math.min(low,row[channel.column]);
+      high=Math.max(high,row[channel.column]);
+    }
+    const x0=52,x1=width-11,y0=10,y1=height-23;
+    const x=t=>x0+(x1-x0)*Math.max(0,Math.min(1,(t-t0)/(t1-t0||1)));
+    const y=v=>low===high?(y0+y1)/2:y1-(y1-y0)*(v-low)/(high-low);
+    ctx.textAlign='right';
+    ctx.strokeStyle='#dae6df';
+    ctx.beginPath();
+    for(const value of new Set([low,high])){
+      ctx.fillText(Number(value.toPrecision(4)),x0-5,y(value)+4,x0-7);
+      ctx.moveTo(x0,y(value));ctx.lineTo(x1,y(value));
+    }
+    if(!stage)for(const point of sweepRun.stages){
+      const end=Number(point.end);
+      if(end<t1){ctx.moveTo(x(end),y0);ctx.lineTo(x(end),y1);}
+    }
+    ctx.stroke();
+    ctx.fillText(displayTime(t1),x1,height-5);
+    ctx.textAlign='left';
+    ctx.fillText(displayTime(t0),x0,height-5);
+    ctx.strokeStyle=channel.color;
+    ctx.lineWidth=1.55;
+    ctx.beginPath();
+    for(const row of rows)ctx.lineTo(x(row[0]),y(row[channel.column]));
+    ctx.stroke();
+    if(rows.length===1){
+      ctx.fillStyle=channel.color;
+      ctx.beginPath();ctx.arc(x(rows[0][0]),y(rows[0][channel.column]),2,0,Math.PI*2);ctx.fill();
+    }
+  }
+}
+const traces = new Map();
+const residuals=new Map();
+let residualVersion = 0;
+function residualPlot(rows,limit,zoom) {
+  const card=make('div','trace');
+  card.append(make('h3','',zoom?'末段 · 最后 '+rows.length+' 个采样点':'残差包络 · 对数坐标'));
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 480 218');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',zoom?'末段残差时程':'全程残差包络和容许误差');
+  const add=(tag,attrs,text)=>{
+    const n=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+    if(text!==undefined)n.textContent=text;
+    svg.append(n);return n;
+  };
+  const vals=[limit,...rows.flatMap(r=>r.slice(1))];
+  const scale=zoom?v=>v:Math.log10;
+  const low=zoom?0:Math.floor(scale(Math.min(...vals)));
+  const high=zoom?Math.max(...vals)*1.12:Math.max(low+1,Math.ceil(scale(Math.max(...vals))));
+  const start=rows[0][0],stop=rows.at(-1)[0];
+  const x=t=>76+384*(t-start)/(stop-start||1),y=v=>178-148*(scale(v)-low)/(high-low);
+  const label=(x,y,t,anchor='end')=>add('text',{x,y,'font-size':12,fill:'#506660','text-anchor':anchor},t);
+  for(let i=0;i<=4;i++){
+    const yy=178-37*i,v=low+i*(high-low)/4;
+    add('line',{x1:76,x2:460,y1:yy,y2:yy,stroke:'#dce8e1'});
+    label(69,yy+4,(zoom?v:10**v).toExponential(1));
+    if(stop>start||!i)label(76+96*i,200,Number((start+(stop-start)*i/4).toPrecision(7)),i===4?'end':i?'middle':'start');
+  }
+  const coords=(r,i)=>x(r[0]).toFixed(2)+','+y(r[i]).toFixed(2);
+  if(!zoom)add('polygon',{points:rows.map(r=>coords(r,1)).concat([...rows].reverse().map(r=>coords(r,2))).join(' '),fill:'#7cb8a8'});
+  for(const i of zoom?[1]:[1,2])add('polyline',{points:rows.map(r=>coords(r,i)).join(' '),fill:'none',stroke:'#087769','stroke-width':zoom?2:1});
+  if(zoom||rows.length===1)for(const r of rows)add('circle',{cx:x(r[0]),cy:y(r[1]),r:3,fill:'#07594f'});
+  add('line',{x1:76,x2:460,y1:y(limit),y2:y(limit),stroke:'#b55c18','stroke-width':1.6,'stroke-dasharray':'6 4'});
+  card.append(svg,make('small','','无量纲时间 t · 橙色虚线为残差阈值'));
+  return card;
+}
+let residualRefresh;
+function showResidual(point, refresh = false) {
+  const panel=$('residual'),sfd=point.event==='SFD',mode=sfd?$('view-template').value:'raw';
+  $('template-picker').hidden=!sfd;
+  $('traces').hidden=mode==='residual'||!hasTrace(point);
+  $('trace-controls').hidden=lsaPreview||$('traces').hidden;
+  $('trace-title').textContent=mode==='raw'?'原始时程预览':mode==='both'?'时程与收敛预览':'残差与收敛情况';
+  panel.hidden=mode==='raw';
+  if (panel.hidden) {
+    clearTimeout(residualRefresh);
+    panel.dataset.request = '';
+    return;
+  }
+  const key = point.id + '/' + point.status;
+  if (panel.dataset.request === key && !refresh) return;
+  clearTimeout(residualRefresh);
+  const request = String(++residualVersion);
+  panel.dataset.request = key;
+  const isCurrent = () => request === String(residualVersion) && panel.dataset.request === key &&
+    selected !== null && pointAt(selected)?.id === point.id;
+  const running = ['计算中','恢复中','暂停中','提前结束中'].includes(point.status);
+  if (refresh) residuals.delete(key);
+  if(!residuals.has(key)){
+    if(residuals.size>=6)residuals.delete(residuals.keys().next().value);
+    residuals.set(key,fetch('/api/sfd-preview/'+encodeURIComponent(point.id),{cache:'no-store',signal:AbortSignal.timeout(60000)})
+      .then(r=>r.json()).catch(()=>({error:'残差读取超时，请检查工位连接。'})));
+  }
+  if (panel.dataset.loaded !== key) panel.textContent='正在读取残差…';
+  const refreshLatest = () => {
+    if (!isCurrent()) return;
+    if (document.hidden) {
+      residualRefresh = setTimeout(refreshLatest, 30000);
+      return;
+    }
+    showResidual(pointAt(selected), true);
+  };
+  residuals.get(key).then(data=>{
+    if (!isCurrent()) return;
+    panel.dataset.loaded = key;
+    if (running) residualRefresh = setTimeout(refreshLatest, 30000);
+    if(typeof data.error==='string'){
+      const retry=make('button','button','重新读取');
+      retry.onclick=()=>showResidual(pointAt(selected), true);
+      panel.replaceChildren(make('p','sub',data.error),retry);
+      return;
+    }
+    const progress = data.progress == null ? '' : '工位进度 t = ' + timeText(data.progress) + ' · ';
+    const currentStatus = data.live ? (data.passed?'当前采样满足判据':'监测中') :
+      (data.passed?'判据通过':'收敛待复核');
+    const title=make('strong','', (data.stale?'上次读数 · ':'')+(data.enabled?'':'未启用检测器，仅供参考 · ')+
+      currentStatus+' · '+data.reason);
+    title.dataset.speedState=data.passed?'normal':'review';
+    const grid=make('div','traces sfd-grid');
+    grid.append(residualPlot(data.trace,data.threshold,false),residualPlot(data.tail,data.threshold,true));
+    panel.replaceChildren(title,make('p','sub',progress+'末次残差 '+data.error.toExponential(5)+'（t = '+timeText(data.time)+'） · 阈值 '+
+      (data.op==='<='?'≤':'<')+' '+data.threshold.toExponential(2)+' · 连续达标 '+data.count+' 点 · 覆盖 '+timeText(data.span)+' / '+timeText(data.window ?? 10)+' 时间单位 · 重置记录 '+data.resets+' 次'),grid,
+      make('p','sub','残差文件按步进前的时刻记录。'+(data.peakMode
+        ?'确认回弹结束后，从跌破阈值开始累计，须保持 '+timeText(data.window)+' 时间单位并整体下降。'
+        :'此任务沿用提交时的检测规则，连续达标至少 10 个时间单位。')+
+      ' 至少 '+data.minimum+' 点。'+
+      (data.reset?'重置周期 '+timeText(data.reset)+'，前后 0.25 不触发停算。':'')+'数据读取于 '+data.saved+'。'+(running?'此处打开时约每 30 秒更新。':'')));
+  });
+}
+$('view-template').onchange=()=>{
+  if(selected===null)return;
+  showResidual(pointAt(selected));updateTraceNote(pointAt(selected));repaintTraces();
+  try{localStorage.setItem('archive.sfd.template',$('view-template').value);}catch{}
+};
+try{const v=localStorage.getItem('archive.sfd.template');if(['raw','residual','both'].includes(v))$('view-template').value=v;}catch{}
+
+let currentRequest;
+function drawData(ctx,width,height,speed,index,compact) {
+  const point = pointAt(speed);
+  const data = traces.get(traceKey(point));
+  const channel = channels[index];
+  const rows = data?.[channel.source];
+  ctx.font='11px Consolas,monospace';
+  ctx.fillStyle='#536a62';
+  if (!rows?.length) {
+    const label = !data ? '读取中…' : data.error ? '时程读取失败' : '暂无采样点';
+    ctx.fillText(label,4,height/2+4);
+    return;
+  }
+  const signals=channels.map(ch=>data[ch.source]).filter(values=>values?.length);
+  const earliest=Math.min(...signals.map(values=>values[0][0]));
+  const last=Math.max(...signals.map(values=>values.at(-1)[0]));
+  const begin=point.historical ? earliest : Math.min(0,earliest);
+  // The right edge of a live or early-ended trace is its last real sample.
+  // Using the planned end here would leave the last 20% window empty.
+  const stop=lsaPreview ? LSA_END : point.historical || !point.archived || point.early || point.event==='SFD' ? last : Math.max(Number(point.duration)||0,last);
+  const start = lsaPreview ? 0 : !compact && endOnly ? begin+.8*(stop-begin) : begin;
+  const samples = lsaPreview ? rows.filter(row=>row[0]>=0 && row[0]<=LSA_END+1e-8) : start ? rows.filter(row=>row[0]>=start) : rows;
+  if (!samples.length) {
+    ctx.fillText('此时段无采样点',4,height/2+4);
+    return;
+  }
+  let low=Infinity,high=-Infinity;
+  for (const row of samples) {
+    low = Math.min(low,row[channel.column]);
+    high = Math.max(high,row[channel.column]);
+  }
+  const limit=lsaPreview && channel.lsaLimit;
+  const outside=limit && (low>limit || high< -limit);
+  if(limit){low=-limit; high=limit;}
+  const fmt = value=>String(Number(value.toPrecision(4)));
+  const x0 = compact ? 2 : 66, x1 = width-5, y0 = compact ? 3 : 9, y1 = height-(compact?3:20);
+  const x = t=>stop===start ? (x0+x1)/2 : x0+(x1-x0)*(t-start)/(stop-start);
+  const y = value=>low===high ? (y1+y0)/2 : y1-(y1-y0)*(value-low)/(high-low);
+  if (!compact) {
+    ctx.strokeStyle='#d9e5de';
+    ctx.beginPath();
+    for (let i=0;i<=4;i++) {
+      const pos = x0+(x1-x0)*i/4;
+      ctx.moveTo(pos,y0);ctx.lineTo(pos,y1);
+    }
+    ctx.textAlign='right';
+    const fineScale=lsaPreview && !limit && low!==high && fmt(low)===fmt(high);
+    for (const value of new Set(limit?[high,0,low]:[high,low])) {
+      ctx.fillText(fineScale?String(value):fmt(value),x0-5,y(value)+4,x0-6);
+      ctx.moveTo(x0,y(value));ctx.lineTo(x1,y(value));
+    }
+    ctx.stroke();
+    ctx.fillText(fmt(stop),x1,height-3);
+    ctx.textAlign='left';
+    ctx.fillText(fmt(start),x0,height-3);
+  }
+  if(outside){
+    ctx.textAlign='center';ctx.fillStyle='#526a62';
+    ctx.fillText(compact?'超出范围':'原始值超出 '+lsaRangeText(limit),(x0+x1)/2,(y0+y1)/2-8,x1-x0);
+    return;
+  }
+  ctx.save();
+  if(limit){ctx.beginPath();ctx.rect(x0,y0,x1-x0,y1-y0);ctx.clip();}
+  ctx.strokeStyle=channel.color;
+  ctx.lineWidth=compact?1.25:1.6;
+  ctx.beginPath();
+  for (const row of samples) ctx.lineTo(x(row[0]),y(row[channel.column]));
+  ctx.stroke();
+  if (samples.length<=8) {
+    ctx.fillStyle=channel.color;
+    for (const row of samples) {
+      ctx.beginPath();ctx.arc(x(row[0]),y(row[channel.column]),2,0,Math.PI*2);ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function previewHint(point) {
+  if(lsaPreview && point.previewAt>0)return '预览至 t = '+timeText(Math.min(LSA_END,point.previewAt));
+  if (point.previewAt>0) return '预览至 t = '+timeText(point.previewAt);
+  if (point.status==='待后处理') return '等待核心数据同步';
+  if (point.status==='已暂停') return '暂停时尚无完整的时程采样';
+  if (['待投递','投递中','待算池','编译中'].includes(point.status)) return '等待求解器开始计算';
+  if (['无法计算','计算异常','待核实'].includes(point.status)) return '暂无可用时程，请查看计算日志';
+  return Number(point.duration)<=100?'等待计算结束或暂停后生成预览':'等待首份预览（t = 100）';
+}
+function updateLiveControls(point) {
+  $('live-actions').hidden=point.archived;
+  if (point.archived) return;
+  const paused=point.status==='已暂停';
+  const running=point.status==='计算中';
+  $('pause-run').hidden=!running || !point.pausable;
+  $('resume-run').hidden=$('finish-run').hidden=!paused || !point.pausable;
+  $('resume-run').disabled=$('pause-run').disabled=!point.online;
+  $('finish-run').disabled=!point.online || !point.canFinish;
+  const hint= !point.online ? '监测已中断，保留最近一次回报。恢复连接后可继续操作。'
+    : paused ? point.canFinish ? '已暂停。确认结果稳定后，可提前结束并保留数据。' : '已暂停。请继续计算至位移和力系数均有采样后再提前结束。'
+    : running && !point.pausable ? '这次计算暂不支持暂停，请在计算调度中查看运行详情。'
+    : running && lsaPreview ? 'LSA 仅预览前 60 s · '+lsaAxes+'。完整时程保留在工程中。'
+    : running && point.event==='SFD' ? '残差约每 30 秒更新，位移和力系数预览每推进 100 个无量纲时间单位更新。'
+    : running ? '每推进 100 个无量纲时间单位更新预览。暂停后可继续计算或提前结束。' 
+    : point.status==='待后处理' ? '工位已结束计算，核心数据同步后可选择后处理项目。'
+    : point.status==='暂停中' ? '等待工位确认暂停并更新预览。'
+    : point.status==='提前结束中' ? '等待工位确认结束并保存计算结果。'
+    : point.status==='恢复中' ? '等待工位确认继续计算。'
+    : '可在计算调度中查看任务详情。';
+  $('retry-run').hidden=!point.retryLabel;
+  $('retry-run').disabled=!point.online;
+  $('retry-run').textContent=point.retryLabel||'';
+  $('live-hint').textContent=[point.syncNote, ['计算异常','待核实'].includes(point.status)?point.detail:'',hint].filter(present).join(' · ');
+}
+function updateTraceNote(point) {
+  const data=traces.get(traceKey(point));
+  const note=$('trace-note');
+  const error=point.resultsOnly ? '此记录仅保留后处理结果，未关联原始时程。' :
+    data?.error ? (point.archived?'无法读取时程，请核对本机仓库文件。':'暂时无法读取预览，请检查工位连接或稍后重试。') :
+    data && channels.some(ch=>data[ch.source].length<2)?'部分时程少于两个采样点，无法据此判断稳定性。':'';
+  const message=[$('traces').hidden?'':point.archived?'':previewHint(point),$('traces').hidden?'':point.archived?'':point.previewNote,$('traces').hidden?'':error].filter(present).join(' · ');
+  note.textContent=message;
+  note.hidden=!message;
+}
+async function readTraces(speed) {
+  const point=pointAt(speed);
+  if (!point || !hasTrace(point)) return;
+  const {id}=point;
+  const key=traceKey(point);
+  if (currentRequest?.key===key) return;
+  currentRequest?.controller.abort();
+  currentRequest=null;
+  if (traces.has(key) && !traces.get(key).error) return;
+  traces.delete(key);
+  const controller = new AbortController();
+  currentRequest = {key,controller};
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try {
+    const response = await fetch('/api/traces/'+encodeURIComponent(id),{signal:controller.signal,cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const data=await response.json();
+    if (channels.some(ch=>!Array.isArray(data[ch.source]))) throw new Error();
+    if (controller!==currentRequest?.controller) return;
+    traces.set(key,data);
+  } catch {
+    if (controller!==currentRequest?.controller) return;
+    traces.set(key,{error:true});
+  } finally {
+    clearTimeout(timeout);
+    if (controller===currentRequest?.controller) currentRequest=null;
+  }
+  if (traces.size>8) traces.delete(traces.keys().next().value);
+  if (!pointAt(speed) || traceKey(pointAt(speed))!==key) return;
+  if (selected===speed) {
+    updateTraceNote(pointAt(speed));
+    repaintTraces();
+  }
+  if (hoverAnchor && Number(hoverAnchor.dataset.speed)===speed) {
+    $('hover-preview').querySelectorAll('canvas').forEach((canvas,i)=>paint(canvas,speed,i,true));
+  }
+}
+function paint(canvas,speed,index,compact) {
+  const {width,height}=canvas.getBoundingClientRect(); if(width<1||height<1) return;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  if (live) return drawData(ctx,width,height,speed,index,compact);
+  const x0=compact?1:9,x1=width-(compact?1:12),bottom=compact?height-2:height-18;
+  const middle=(bottom+2)/2,start=!compact&&endOnly?duration*.8:0;
+  ctx.strokeStyle='#d9e5de';ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){const x=x0+(x1-x0)*i/4;ctx.beginPath();ctx.moveTo(x,3);ctx.lineTo(x,bottom);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(x0,middle);ctx.lineTo(x1,middle);ctx.stroke();
+  ctx.strokeStyle=channels[index].color;ctx.lineWidth=compact?1.25:1.6;ctx.beginPath();
+  for(let p=0;p<=Math.ceil(x1-x0);p++) {
+    const f=p/Math.ceil(x1-x0),t=start+(duration-start)*f;
+    const phase=t*(0.108+index*.032+speed*.00015);
+    const wave=(.77*Math.sin(phase+index)+.15*Math.sin(2*phase))*(.28+.72*(1-Math.exp(-t/70)));
+    const y=middle-wave*middle*.88; if(p===0)ctx.moveTo(x0,y);else ctx.lineTo(x0+f*(x1-x0),y);
+  }
+  ctx.stroke();
+  if(!compact){ctx.font='11px system-ui';ctx.fillStyle='#536a62';ctx.fillText(String(Number(start.toPrecision(8))),x0,height-3);ctx.textAlign='right';ctx.fillText(String(duration),x1,height-3);}
+}
+function showPreview(anchor,speed) {
+  if(selected!==null) return;
+  const popup=$('hover-preview');hoverAnchor=anchor;$('hover-speed').textContent=speedTitle(speed);
+  if (live) {
+    const point=pointAt(speed);
+    popup.querySelector('small').textContent=[point.host,runLabel(point),point.archived?'':previewHint(point)].filter(present).join(' · ');
+    $('hover-traces').hidden=!hasTrace(point);
+    if (hasTrace(point)) readTraces(speed);
+  }
+  popup.hidden=false;const rect=anchor.getBoundingClientRect(),box=popup.getBoundingClientRect();
+  popup.style.left=Math.max(8,Math.min(innerWidth-box.width-8,rect.left+rect.width/2-box.width/2))+'px';
+  const top=rect.top-box.height-8;popup.style.top=(top>=4?top:Math.min(innerHeight-box.height-4,rect.bottom+8))+'px';
+  popup.querySelectorAll('canvas').forEach((c,i)=>paint(c,speed,i,true));
+}
+function hidePreview(){hoverAnchor=null;$('hover-preview').hidden=true;}
+function setupTraces(){
+  $('traces').replaceChildren();
+  $('hover-traces').replaceChildren();
+  channels=dof==='xy' ? allChannels : allChannels.slice(isFixed()?2:1);
+  for(const ch of channels){
+    const mini=make('div','hover-trace');mini.append(make('span','',ch.short),make('canvas'));$('hover-traces').append(mini);
+    const card=make('div','trace'),canvas=make('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label',ch.name+(live?'时程':'示意时程'));
+    card.append(make('h3','',ch.name),canvas,make('small','','时间 t · '+ch.source+(live?'.txt':' 通道示意')));$('traces').append(card);
+  }
+}
+function repaintTraces(){if(selected!==null && !$('traces').hidden)$('traces').querySelectorAll('canvas').forEach((canvas,i)=>paint(canvas,selected,i,false));}
+function setWindow(end){
+  endOnly=end;$('full-time').setAttribute('aria-pressed',String(!end));$('end-time').setAttribute('aria-pressed',String(end));repaintTraces();
+}
+function oldRunParameters(version) {
+  const p=version.settings ?? {};
+  const physical=[
+    ['网格',p.mesh],['下游长度',present(p.length)?p.length+'L':''],
+    ['n',p.n],['Re',p.re],['Cu',p.cu],['m',p.m],['Δt',p.dt],['β',p.beta],
+    ['设定时长',p.duration],['释放时刻',p.release],
+    ['续算起点',p.restartTime ?? p.checkpointTime ?? p.fromTime]
+  ];
+  return [evolutionLabels[p.evolution],dofLabels[p.dof],
+    ...physical.filter(([,v])=>present(v)).map(([name,v])=>name+' = '+v)].filter(present).join(' · ');
+}
+function renderHistory(row) {
+  const section=$('post-history');
+  const point=live ? pointAt(selected) : null;
+  const history=Array.isArray(point?.postHistory) ? point.postHistory.slice(0,2) : [];
+  section.hidden=!history.length;
+  const table=section.querySelector('table');
+  table.tHead.replaceChildren();
+  table.tBodies[0].replaceChildren();
+  if (!history.length) return;
+  const head=make('tr');
+  head.append(make('th','','项目'),make('th','',point.postState==='待更新'?'待更新指标':'当前指标'));
+  for (const [index,version] of history.entries()) {
+    const th=make('th','',version.label ?? '旧版 '+(index+1));
+    th.scope='col';
+    head.append(th);
+  }
+  table.tHead.append(head);
+  const body=document.createDocumentFragment();
+  const settings=make('tr','history-settings');
+  settings.append(make('td','','旧版工况参数'),make('td','',''));
+  for (const version of history) {
+    settings.append(make('td','',oldRunParameters(version) || '参数未记录'));
+  }
+  body.append(settings);
+  const oldMetrics=history.map(version=>version.metrics ?? {});
+  for (const {label,key} of catalog) {
+    if (modes.detail==='processed' && !has(row,key) && !oldMetrics.some(metrics=>has(metrics,key))) continue;
+    const tr=make('tr'), item=make('td','',label);
+    item.append(make('small','item-key',key));
+    tr.append(item,make('td','',row[key]??''),...oldMetrics.map(metrics=>make('td','',metrics[key]??'')));
+    body.append(tr);
+  }
+  table.tBodies[0].append(body);
+}
+function renderDetailTable(){
+  const row=results.get(selected);
+  const items=modes.detail==='all'?catalog:catalog.filter(item=>has(row,item.key));
+  const frag=document.createDocumentFragment();
+  for(const {group,label,key} of items){
+    const tr=make('tr'),td=make('td','',label);td.append(make('small','item-key',key));
+    tr.append(make('td','detail-group',group),td,make('td','',row[key]??''));frag.append(tr);
+  }
+  $('detail-results').tBodies[0].replaceChildren(frag);$('no-results').hidden=items.length!==0;
+  $('detail-count').textContent='本次记录已处理 '+used(selected)+' / '+catalog.length+' 项 · 空白表示暂无结果';
+  renderHistory(row);
+}
+function route(){
+  if(!ready)return;
+  const match=/^#ur=(\d+(?:\.\d+)?)$/.exec(location.hash);
+  const nextSpeed=match?speeds.find(s=>Number(displaySpeed(s))===Number(match[1])):null;
+  const wasDetail=selected!==null, samePoint=wasDetail && selected===nextSpeed;
+  if (!wasDetail && nextSpeed!=null) {
+    overviewY=window.scrollY;
+    overviewAxisX=$('axis').closest('.axis-scroll').scrollLeft;
+  }
+  hidePreview();selected=nextSpeed??null;$('overview').hidden=selected!==null;$('detail').hidden=selected===null;
+  if(selected===null){
+    clearTimeout(residualRefresh);
+    $('residual').dataset.request = '';
+    document.title='归置分类 · '+caseName;
+    if(wasDetail){
+      window.scrollTo(0,overviewY);
+      $('axis').closest('.axis-scroll').scrollLeft=overviewAxisX;
+      if(focusReturn)document.querySelector((focusReturn.axisPoint?'#axis':'#matrix')+' [data-speed="'+focusReturn.speed+'"]')?.focus({preventScroll:true});
+      hidePreview();
+    }
+    if(embedded) parent.postMessage({type:'research-archive-route',ref,speed:null,reveal:wasDetail},'*');
+    return;
+  }
+  const label=speedTitle(selected);document.title=label+' · '+caseName;
+  const marker=String(Number(displaySpeed(selected))), state=speedState(selected), unavailable=state==='unavailable';
+  $('detail-summary').dataset.speedState=state;
+  $('detail-title').textContent=label;
+  $('detail-crumb').textContent=isFixed()?'固定工况详情':'流速详情';
+  $('previous').hidden=$('next').hidden=isFixed();
+  $('detail-result-title').textContent=isFixed()?'固定工况的后处理项目':'该流速的后处理项目';
+  $('detail-summary').textContent=unavailable?'无法计算':used(selected)?(live?'已有后处理结果':'已计算 · 有后处理示例'):'已计算 · 待后处理';
+  $('detail-summary').classList.toggle('unavailable-note',unavailable);
+  $('pick-post').hidden=!embedded||unavailable;
+  if (live) {
+    const point=pointAt(selected);
+    $('run-choice').hidden=point.runs.length<2;
+    $('detail-run').replaceChildren(...point.runs.map(run=>new Option(runInfo(run),run.id,false,run.id===point.id)));
+    $('pick-post').hidden=$('pick-post').disabled=!!(unavailable || point.resultsOnly || !point.archived);
+    const hasReplacementActions=point.archived && !point.resultsOnly;
+    $('review-actions').hidden=!hasReplacementActions && !point.canMarkUnavailable && !point.canDeleteArchive;
+    $('mark-choices').hidden=true;
+    $('continue-run').hidden=$('restart-run').hidden=!hasReplacementActions;
+    $('continue-run').disabled=$('restart-run').disabled=!point.canReplace;
+    $('edit-unavailable').hidden=!point.canMarkUnavailable;
+    $('delete-record').hidden=!point.canDeleteArchive;
+    $('edit-unavailable').textContent=point.unavailable?'编辑无法计算标记':'标记为无法计算';
+    $('unavailable-reason').hidden=!point.unavailable;
+    $('unavailable-reason').textContent=point.unavailableReason?'原因 · '+point.unavailableReason:'未填写原因';
+    const postStale=point.postState==='待更新';
+    $('post-stale-note').hidden=!postStale;
+    $('post-stale-note').querySelector('p').textContent=point.resultError
+      ?'待更新 · 上次后处理文件保留，当前无法读取指标'
+      :'待更新 · 当前表格保留上次后处理的指标';
+    $('refresh-post').hidden=!point.canRefreshPost || unavailable || !point.archived || point.resultsOnly;
+    $('review-note').textContent=point.unavailable?'可以补充原因或撤销标记。':
+      point.canReplace && hasReplacementActions?'核对当前记录后，可登记重算、续算或标记。':
+      point.retryLabel?'可先重试保存或复核结束文件，无需标记为无法计算。':
+      '如果确认当前条件无法计算，可以标记并填写原因。';
+    if (!point.archived) $('detail-summary').textContent=statusText(point);
+    else if (point.early) $('detail-summary').textContent=statusText(point)+' · '+(used(selected)?'已有后处理结果':'待后处理');
+    updateLiveControls(point);
+    $('detail-duration-set').hidden=!present(point.duration);
+    $('detail-duration').textContent=shown(point.duration);
+    const origin=$('history-source');
+    origin.hidden=!point.historical;
+    origin.querySelector('summary').textContent=point.parameterChanges
+      ? '已按源码归置 · 原命名与源码差异为 '+point.parameterChanges
+      : '归置依据 · '+shown(point.parameterBasis);
+    origin.querySelector('p').textContent='原始位置 · '+shown(point.origin);
+    $('trace-caption').textContent=runInfo(point)+(point.resultsOnly?'':' · 无量纲时间 t');
+    $('traces').hidden=!hasTrace(point);
+    $('trace-controls').hidden=lsaPreview || !hasTrace(point);
+    if(lsaPreview && !point.resultsOnly)$('trace-caption').textContent=runInfo(point)+' · LSA 前 60 s · '+lsaAxes+' · 原始值';
+
+    $('result-file').hidden=!point.resultPath;
+    $('result-file').querySelector('code').textContent=point.resultPath||'';
+    $('result-warning').hidden=!point.resultError;
+    $('result-warning').textContent=point.resultError?'Excel 读取异常 · '+point.resultError:'';
+    if (point.resultError) $('detail-summary').textContent='待核对后处理文件';
+    else if (point.resultsOnly) $('detail-summary').textContent='仅有后处理结果';
+    showResidual(point);
+    if(!unavailable && point.outcome && point.status==='待后处理')$('detail-summary').textContent=point.outcome;
+    if (postStale) $('detail-summary').textContent+=' · 后处理待更新';
+    $('no-results').textContent=unavailable?'该记录已标记为无法计算。':
+      !point.archived?'计算结束并同步核心数据后，才可提交后处理。':
+      point.resultError?'当前无法确认结果，请核对文件后重试。':'此记录尚无后处理数据。选择“显示全部项目”可查看项目目录。';
+    updateTraceNote(point);
+    if (!hasTrace(point)) {
+      currentRequest?.controller.abort();
+      currentRequest=null;
+    } else readTraces(selected);
+  }
+  if (unavailable) $('detail-summary').textContent='无法计算';
+  $('unmark').hidden=!unavailable;
+  $('mark-reason').value=marks[marker]??'';
+  if (!live) $('review-note').textContent=unavailable?(marks[marker]||'已标红为无法计算。'):'确认时程达到研究要求后，再提交后处理。';
+  const idx=speeds.indexOf(selected);$('previous').disabled=idx===0;$('next').disabled=idx===speeds.length-1;
+  setWindow(samePoint && endOnly);renderDetailTable();if (!samePoint) window.scrollTo(0,0);
+  if(embedded) parent.postMessage({type:'research-archive-route',ref,speed:Number(displaySpeed(selected)),reveal:!wasDetail},'*');
+}
+function adjacent(offset){
+  const speed=speeds[speeds.indexOf(selected)+offset];if(speed!==undefined)location.hash='ur='+displaySpeed(speed);
+}
+modeControls('overview',renderMatrix);modeControls('detail',renderDetailTable);
+setupTraces();
+if(ready){buildAxis();renderMatrix();route();}
+if(embedded){
+  $('review-actions').hidden=live;
+  if (live) {
+    $('legend-results').textContent='已有后处理结果';
+    $('matrix').setAttribute('aria-label','当前工况的后处理项目');
+    $('detail-results').querySelector('thead th:last-child').textContent='结果';
+    $('no-results').textContent='此流速尚无后处理数据。选择“显示全部项目”可查看项目目录。';
+  }
+  function send(type,fields={}) {
+    parent.postMessage({type,ref,speed:Number(displaySpeed(selected)),...fields},(live && location.protocol!=='file:')?location.origin:'*');
+  }
+  $('retry-run').onclick=()=>send('research-archive-retry',{jobId:pointAt(selected).id});
+  if (live) for(const command of ['pause','resume','finish']) {
+    $(command+'-run').onclick=()=>send('research-archive-command',{jobId:pointAt(selected).id,command});
+  }
+  $('detail-run').onchange=()=>{
+    $('pick-post').disabled=true;
+    $('refresh-post').hidden=true;
+    send('research-archive-run',{job:$('detail-run').value});
+  };
+  $('pick-post').onclick=()=>send('research-archive-post',{job:pointAt(selected)?.id});
+  $('refresh-post').onclick=()=>send('research-archive-post',{job:pointAt(selected)?.id,refresh:true});
+  $('continue-run').onclick=()=>send('research-archive-submit',{action:'continue',job:pointAt(selected)?.id});
+  $('restart-run').onclick=()=>send('research-archive-submit',{action:'restart',job:pointAt(selected)?.id});
+  $('edit-unavailable').onclick=()=>send('research-archive-unavailable',{job:pointAt(selected)?.id});
+  $('delete-record').onclick=()=>send('research-archive-delete',{job:pointAt(selected)?.id});
+  $('mark-unavailable').onclick=()=>send('research-archive-mark',{reason:$('mark-reason').value.trim()});
+  $('unmark').onclick=()=>send('research-archive-mark',{reason:null});
+  window.addEventListener('message',event=>{
+    if(event.source!==parent || event.data?.type!=='research-archive-context' || event.data.ref!==ref ||
+       (live && location.protocol!=='file:' && event.origin!==location.origin))return;
+    const info=event.data;
+    const hover=hoverAnchor && {speed:hoverAnchor.dataset.speed,axis:hoverAnchor.classList.contains('point')};
+    points=info.points ?? {};
+    const example=info.example, configuration=info.batch || example;
+    caseName=info.name;
+    marks=info.marks ?? {};
+    const previousDof=dof;
+    dof=configuration.dof || 'y';
+    lsaPreview=configuration.event==='LSA';
+    if (previousDof!==dof) setupTraces();
+    speeds=info.speeds.map(speed=>Number(speed)*10);
+    const seededSpeeds=new Set(example?.speeds ?? []);
+    results=new Map(speeds.map((speed,index)=>{
+      const key=String(Number(displaySpeed(speed)));
+      const original=example?.id==='a'?sampleResults.get(speed):null;
+      const demo=!live && seededSpeeds.has(Number(key)) ? original ?? sampleRow(speed,index+example.id.charCodeAt(0)) : {};
+      return [speed,{...demo,...info.results?.[key]}];
+    }));
+    configureCatalog();
+    const documentedSettings=Boolean(info.batch || example?.id==='a');
+    for(const id of ['archive-duration-set','archive-dt-set','archive-settings-box','detail-duration-set']){
+      $(id).hidden=!documentedSettings;
+    }
+    $('archive-evolution').textContent=evolutionLabels[configuration.evolution || 'rest'] || '演化方式待核实';
+    $('archive-event').textContent=({SFD:'稳态基流 · SFD',LSA:'线性稳定性分析 · LSA'})[configuration.event]||'全阶模型 · FOM';
+    $('archive-dof').textContent=dofLabels[dof] || '自由度待核实';
+    $('archive-mesh').textContent=shown(configuration.mesh,'网格待核实')+' · 下游长度 '+shown(configuration.length,'待核实');
+    const n=Number(configuration.n);
+    $('archive-fluid-type').textContent=configuration.fluid || (!present(configuration.n)?'流体类型待核实':
+      n===1?'牛顿流体':n<1?'非牛顿 · 剪切稀化':'非牛顿 · 剪切增稠');
+    const conditions=['n = '+shown(configuration.n),'Re = '+shown(configuration.re)];
+    if(configuration.cu!=null && configuration.cu!=='')conditions.push('Cu = '+configuration.cu);
+    if(configuration.event==='SFD')conditions.push('χ = '+configuration.chi,'Δ = '+configuration.delta);
+    if(configuration.event==='LSA')conditions.push('扰动 = '+configuration.amp);
+    $('archive-fluid').textContent=conditions.join(' · ');
+    $('archive-mass').parentElement.hidden=isFixed();
+    $('archive-mass').textContent=isFixed()?'':'质量比 m = '+shown(configuration.m);
+    $('matrix').parentElement.setAttribute('aria-label',isFixed()?'固定工况结果，可横向和纵向滚动':'流速结果矩阵，可横向和纵向滚动');
+    $('archive-program').textContent=example?.id==='a'?'横向自由振动':'归档示例';
+    if(info.batch){
+      const batch=info.batch;
+      duration=live ? shown(batch.duration) : (Number(batch.duration)||500);
+      $('archive-program').textContent=live?dofLabels[dof] || '自由度待核实':'模拟工况';
+      $('archive-dt').textContent=shown(batch.dt);
+      const known=[['无量纲时长',batch.duration],['Δt',batch.dt],['黏度比 β',batch.beta]];
+      if (!isFixed()) known.push(['释放时刻',batch.release]);
+      const settingsText=known.filter(([,value])=>present(value)).map(([name,value])=>name+' = '+value);
+      const intervals=['bin','plt','disp','cdcl'].filter(key=>present(batch[key])).map(key=>key+' '+batch[key]);
+      if (intervals.length) settingsText.push('输出间隔（计算步）为 '+intervals.join('，'));
+      $('archive-settings').textContent=settingsText.join(' · ');
+      $('archive-settings-box').hidden=!settingsText.length;
+      if (live) {
+        const runs=Object.values(points).flatMap(point=>point.runs);
+        const differs=key=>runs.some(run=>present(run[key])!==present(batch[key]) ||
+          (present(batch[key]) && Number(run[key])!==Number(batch[key])));
+        const settings = ['duration','dt','beta','bin','plt','disp','cdcl','release'];
+        $('archive-duration-set').hidden=!present(batch.duration) || differs('duration');
+        $('archive-dt-set').hidden=!present(batch.dt) || differs('dt');
+        $('archive-settings-box').hidden=!settingsText.length || settings.some(differs);
+      }
+    }
+    $('archive-name').textContent=caseName;
+    $('archive-detail-name').textContent=caseName;
+    $('archive-duration').textContent=duration;
+    $('detail-duration').textContent=duration;
+    $('archive-count').textContent=isFixed()?(pointAt(0)?.runs.length || 1)+' 份记录':speeds.length+' 个流速';
+    ready=true;
+    buildAxis();renderMatrix();route();
+    showSweep(info);
+    if (hover && selected===null) {
+      const replacement=document.querySelector((hover.axis?'#axis':'#matrix')+' [data-speed="'+hover.speed+'"]');
+      if (replacement?.matches(':hover')) showPreview(replacement,Number(hover.speed));
+    }
+  });
+  new ResizeObserver(()=>{
+    parent.postMessage({type:'research-archive-height',ref,height:document.querySelector('.frame').getBoundingClientRect().height},'*');
+  }).observe(document.querySelector('.frame'));
+}
+$('previous').onclick=()=>adjacent(-1);$('next').onclick=()=>adjacent(1);
+$('full-time').onclick=()=>setWindow(false);$('end-time').onclick=()=>setWindow(true);
+function repositionPreview(){
+  if(!hoverAnchor)return;
+  const bounds=hoverAnchor.getBoundingClientRect();
+  if(bounds.bottom<0 || bounds.top>innerHeight || bounds.right<0 || bounds.left>innerWidth ||
+    !(hoverAnchor===document.activeElement || hoverAnchor.matches(':hover'))) {
+    hidePreview();return;
+  }
+  showPreview(hoverAnchor,Number(hoverAnchor.dataset.speed));
+}
+window.addEventListener('hashchange',()=>{route();paintSweep();});
+window.addEventListener('resize',()=>{repositionPreview();repaintTraces();paintSweep();});
+document.addEventListener('scroll',repositionPreview,true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePreview();});
+</script>
+</body>
+</html>
