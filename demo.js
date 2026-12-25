@@ -40,6 +40,7 @@
   const archiveTree = get('archive-tree');
   const archiveBrowser = get('archive-browser');
   let archiveMemory = {};
+  let submitMemory = '';
   try { archiveMemory = JSON.parse(sessionStorage.getItem(archiveMemoryKey)) || {}; } catch {}
   const archiveBranches = new Map(Array.isArray(archiveMemory.branches) ? archiveMemory.branches : []);
   let directorySelection = archiveMemory.name ?? null;
@@ -550,16 +551,26 @@
   }
 
   function render() {
-    const [name, query = ''] = location.hash.slice(1).split('?');
+    let [name, query = ''] = location.hash.slice(1).split('?');
     const next = Object.hasOwn(pages,name) ? name : 'home';
     const changed = !mounted || route !== next;
     if (route === 'archive' && next !== 'archive' && archiveTree.clientHeight > 0) {
       directoryScroll = archiveTree.scrollTop;
       saveDirectory();
     }
+    if (next === 'submit') {
+      const incoming = new URLSearchParams(query);
+      if (incoming.has('program') || incoming.has('previewProgram')) {
+        if (!incoming.has('action') && !incoming.has('replace')) submitMemory = query;
+      } else if (!query && submitMemory) {
+        query = submitMemory;
+        try { history.replaceState(null, '', '#submit?' + query); } catch {}
+      }
+    }
     route = next;
-    liveView.toggleAttribute('data-i18n-keep', !['home','submit','compute'].includes(route));
+    liveView.toggleAttribute('data-i18n-keep', !['home','submit','compute','tools','storage','calendar'].includes(route));
     app.params = new URLSearchParams(route === 'archive' ? restoreArchiveQuery(query) : query);
+    app.setSubmitTarget = q => { submitMemory = q || ''; };
     const note = get('example-note');
     note.hidden = !live || !examplePages.has(route);
     note.hidden ||= route==='post';

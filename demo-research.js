@@ -839,13 +839,57 @@
       current:coords(p), pins:pins.map(q => ({params:q, coords:coords(q)}))};
   }
 
-  function bindReynoldsMap(root, state) {
+  const toolKey = name => "research.tools." + (live ? "live." : "demo.") + name + ".v1";
+  function readTool(name) {
+    try { return JSON.parse(localStorage.getItem(toolKey(name))); }
+    catch { return null; }
+  }
+  function writeTool(name, data) {
+    try {
+      localStorage.setItem(toolKey(name), JSON.stringify(data));
+      return true;
+    } catch { return false; }
+  }
+
+  const defaultCamera = {yaw:.62, pitch:.43, zoom:1};
+  function restoreCalculator(state) {
+    if (state.reynoldsMap) return;
+    const saved = readTool("reynolds");
+    if (!saved) return;
+    state.reynolds = {};
+    for (const [key] of reynoldsFields) {
+      const v = saved.fields?.[key];
+      if (typeof v === "string" && (v === "" || Number.isFinite(Number(v)))) state.reynolds[key] = v;
+    }
+    const map = saved.map;
+    if (!Array.isArray(map?.levels) || map.levels.length > surfaceColors.length ||
+        !map.levels.every(l => Number.isFinite(l?.value) && l.value > 0 && surfaceColors.includes(l.color))) return;
+    const marked = [];
+    for (const q of Array.isArray(map.marked) ? map.marked : []) {
+      if (!reynoldsFields.every(([k,,,,zero]) => Number.isFinite(q?.[k]) && (zero ? q[k]>=0 : q[k]>0))) continue;
+      const calculated = characteristicReynolds(q);
+      if ([calculated.reynolds,calculated.viscosity].every(n => Number.isFinite(n) && n>0))
+        marked.push({...q,...calculated});
+    }
+    state.reynoldsMap = {
+      levels:map.levels, marked,
+      reference:map.levels.some(l=>l.value===map.reference) ? map.reference : map.levels.at(-1)?.value,
+      yaw:Number.isFinite(map.yaw) ? map.yaw : defaultCamera.yaw,
+      pitch:Number.isFinite(map.pitch) ? limit(map.pitch,.075,1.5) : defaultCamera.pitch,
+      zoom:Number.isFinite(map.zoom) ? limit(map.zoom,.55,3.5) : defaultCamera.zoom,
+      target:typeof map.target === "string" ? map.target : ""
+    };
+  }
+
+  function bindReynoldsMap(root, state, save) {
     const el = id => root.querySelector("#re-" + id);
     const canvas = el("space"), tip = el("tip"), input = el("target");
-    const defaults = {yaw:.62, pitch:.43, zoom:1};
+    const defaults = defaultCamera;
     const view = state.reynoldsMap ??= {...defaults, reference:110, marked:[],
       levels:[50,80,110].map((value,i) => ({value, color:surfaceColors[i]}))};
     const {levels,marked} = view;
+    input.value = view.target ?? "";
+    input.oninput = () => { view.target = input.value; save(); };
     const layer = document.createElement("canvas");
     let params, space, pick, frame;
     function schedule() {
@@ -897,6 +941,7 @@
     }
     function refresh(p) {
       params = p;
+      save();
       pick = null;
       space = p && reynoldsSpace(p, levels, marked);
       compare(p);
@@ -929,7 +974,7 @@
       levels.push({value, color:surfaceColors.find(c => !levels.some(l => l.color === c))});
       view.reference = value;
       levels.sort((a,b) => a.value - b.value);
-      input.value = "";
+      view.target = input.value = "";
       refresh(params);
     }
     el("add").onclick = () => add(input.valueAsNumber);
@@ -954,6 +999,7 @@
     };
     el("levels").onchange = e => {
       view.reference = Number(e.target.value);
+      save();
       compare(params);
       schedule();
     };
@@ -968,9 +1014,10 @@
       view.yaw += dx;
       view.pitch = limit(view.pitch + dy, .075, 1.5);
       view.zoom = limit(view.zoom * factor, .55, 3.5);
+      save(true);
       schedule();
     }
-    el("home").onclick = () => { Object.assign(view, defaults); schedule(); };
+    el("home").onclick = () => { Object.assign(view, defaults); save(); schedule(); };
     el("smaller").onclick = () => adjust(0,0,1/1.2);
     el("larger").onclick = () => adjust(0,0,1.2);
     canvas.onkeydown = e => {
@@ -1224,11 +1271,297 @@
     };
   }
 
-  function tools() {
-    return `<div class="page-head"><div>
+  function networkSummary(app, report) {
+    const ms = v => v == null ? '<span class="net-bad">未响应</span>' : `${v} ms`;
+    const metric = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    const hint = r => {
+      if (r.unsupported) return "请核对工位共享路径及端口配置。";
+      if (r.tsmpMs == null && r.rdpMs == null && r.smbMs == null) return "数据隧道未响应。先检查两端网络和 Tailscale 服务。";
+      if (r.smbMs == null) return "共享端口未响应。检查工位网络和 Windows 文件共享。";
+      if (r.readMs == null) return "共享端口可达，心跳文件读取失败。检查访问权限、接收器及文件占用。";
+      if (!r.online) return "文件可读，平台尚未确认新心跳。稍后复测并比较回报时间。";
+      if (r.rdpMs == null) return "请核对工位的远程桌面服务和端口设置。";
+      if (r.tsmpMs == null || r.pathMs == null) return "业务端口可达，Tailscale 探测结果不完整。";
+      if (r.readMs >= 1000 || r.tsmpMs >= 300 || r.rdpMs >= 500 || r.smbMs >= 500)
+        return "连接有延迟。建议再次检测，比较各项耗时。";
+      if (r.mode === "relay") return "正在通过中继访问，远程桌面与共享盘均有响应。";
+      return r.mode === "direct" ? "远程桌面与共享盘均有响应，平台在线。" : "业务端口可达，Tailscale 探测结果不完整。";
+    };
+    return `<div class="row between muted"><span>上次检测</span><time>${app.escape(report.checked)}</time>
+      <span>Tailscale <b data-i18n-keep>${app.escape(report.version || '—')}</b></span></div>
+      <div class="net-grid">${report.rows.map(r => {
+        const mode = {direct:"直连",relay:"中继"}[r.mode] || "路径未知";
+        return `<section class="net-station">
+          <div class="row between"><h3>${app.escape(r.name)}</h3>
+            <b class="${r.online ? 'net-ok':'net-bad'}">${r.online ? "平台在线":"平台离线"}</b></div>
+          ${r.unsupported ? '' : `<dl>
+            ${metric("连接路径",`<span>${mode}</span> ${r.pathMs == null ? '' : ms(r.pathMs)}`)}
+            ${metric("数据隧道", ms(r.tsmpMs))}
+            ${metric(`<span>远程桌面</span> · ${r.port}`,ms(r.rdpMs))}
+            ${metric("SMB · 445",ms(r.smbMs))}
+            ${metric("读取心跳文件",r.smbMs == null ? '—' : ms(r.readMs))}
+            ${metric("距平台收到心跳",r.age == null ? '—' : `${r.age} s`)}
+            ${metric("文件时间",app.escape(r.pulseAt || '—'))}
+            ${metric("平台回报时间",app.escape(r.lastReport || '—'))}
+          </dl>`}
+          <p>${hint(r)}</p></section>`;
+      }).join('')}</div>`;
+  }
+
+  function networkPanel(app) {
+    const net = app.state.networkCheck ??= {};
+    return `<details class="panel net-panel" ${net.open?'open':''}>
+      <summary>工位网络诊断</summary>
+      <div class="panel-head"><p class="muted">按需检测已配置的工位。只读检查，不登录桌面、不重启服务、不改变调度。</p>
+        <button type="button" class="btn primary" id="net-start">检测工位连接</button></div>
+      <div id="net-message" role="status"></div><div id="net-result"></div>
+      <small class="muted">路径探测与业务可用性分开判断。读取耗时包含进程启动，时间戳来自各工位。结果为单次快照。</small>
+    </details>`;
+  }
+
+  function bindNetwork(app, root) {
+    const panel = root.querySelector(".net-panel");
+    if (!panel) return;
+    const net = app.state.networkCheck;
+    panel.ontoggle = () => { net.open = panel.open; };
+    const draw = () => {
+      const current = root.querySelector(".net-panel");
+      if (!current) return;
+      current.querySelector("#net-start").disabled = !!net.busy;
+      current.querySelector("#net-message").textContent = net.busy ? "正在检查连接和心跳…" : net.error || "";
+      current.querySelector("#net-result").innerHTML = net.report ? networkSummary(app,net.report) : "";
+    };
+    panel.querySelector("#net-start").onclick = async () => {
+      if (net.busy) return;
+      net.busy = true;
+      net.error = "";
+      draw();
+      try {
+        // A direct #tools visit does not start the operations polling loop.
+        let token = app.state.liveOperations?.token;
+        if (!token) {
+          const session = await fetch("/api/bench?scope=submit", {cache:"no-store",signal:AbortSignal.timeout(6000)});
+          if (!session.ok) throw Error();
+          token = (await session.json()).token;
+        }
+        if (!token) throw Error();
+        const res = await fetch("/api/network-check", {method:"POST",body:"{}",signal:AbortSignal.timeout(18000),
+          headers:{"Content-Type":"application/json","X-Platform-Token":token}});
+        if (!res.ok) throw Error();
+        net.report = await res.json();
+      } catch {
+        net.error = "本次检测未完成。请确认本机平台服务已启动并刷新页面。";
+      } finally {
+        net.busy = false;
+        draw();
+      }
+    };
+    draw();
+  }
+
+  function notesPanel() {
+    return `<details class="panel tool-notes">
+      <summary>临时数据表</summary>
+      <div class="notes-toolbar row between">
+        <div class="row">
+          <button class="btn" type="button" data-note="rows">＋ 10 行</button>
+          <button class="btn" type="button" data-note="cols">＋ 1 列</button>
+          <button class="btn quiet" type="button" data-note="undo" disabled>撤销</button>
+          <button class="btn quiet" type="button" data-note="clear">清空</button>
+        </div>
+        <div class="row">
+          <small class="muted" role="status" id="notes-status"></small>
+          <button class="btn primary" type="button" data-note="export">导出 CSV</button>
+        </div>
+      </div>
+      <div class="notes-scroll" data-i18n-keep><table aria-label="临时数据表"></table></div>
+      <div class="row between notes-help">
+        <small class="muted">可直接粘贴 Excel 区域。Tab 横移，Enter 换行，按文本记录。</small>
+        <small class="muted">仅保存在此浏览器，重要数据请导出备份。</small>
+      </div>
+    </details>`;
+  }
+
+  // Excel copies a tab-delimited grid. Quoted cells can contain newlines and tabs.
+  function readGrid(text) {
+    const rows = [[]];
+    let value = "", quoted = false;
+    text = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+    if (!/[\t\n]/.test(text)) return [[text]];
+    for (let i=0;i<text.length;i++) {
+      const ch = text[i];
+      if (ch === '"' && quoted && text[i+1] === '"') { value += '"'; i++; }
+      else if (ch === '"' && (quoted || value === "")) quoted = !quoted;
+      else if (!quoted && (ch === "\t" || ch === "\n")) {
+        rows.at(-1).push(value);
+        value = "";
+        if (ch === "\n") rows.push([]);
+      } else value += ch;
+    }
+    rows.at(-1).push(value);
+    return rows;
+  }
+
+  function bindNotes(app, root) {
+    const panel = root.querySelector(".tool-notes");
+    const table = panel.querySelector("table");
+    const status = panel.querySelector("#notes-status");
+    const button = key => panel.querySelector('[data-note="'+key+'"]');
+    const maxRows = 500, maxCols = 26;
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const blank = () => ({rows:10,cols:6,cells:{}});
+    const saved = readTool("notes");
+    const valid = saved && Number.isInteger(saved.rows) && saved.rows>0 && saved.rows<=maxRows &&
+      Number.isInteger(saved.cols) && saved.cols>0 && saved.cols<=maxCols &&
+      saved.cells && typeof saved.cells === "object" && !Array.isArray(saved.cells);
+    const notes = app.state.notes ??= {sheet:valid ? saved : blank(), undo:[],
+      open:readTool("notes-open") === true, revision:saved?.revision};
+    let sheet = notes.sheet;
+    const setStatus = (text, error=false) => {
+      status.textContent = text;
+      status.classList.toggle("net-bad",error);
+    };
+    function save() {
+      notes.sheet = sheet;
+      if (readTool("notes")?.revision !== notes.revision) {
+        notes.conflict = true;
+        setStatus("其他页面已更新此表。请导出当前修改，再刷新。",true);
+        return;
+      }
+      sheet.revision = Date.now().toString(36) + Math.random().toString(36).slice(2);
+      const ok = writeTool("notes",sheet);
+      if (ok) notes.revision = sheet.revision;
+      notes.failed = !ok;
+      setStatus(ok ? "已保存到当前浏览器" : "保存失败，请先导出备份", !ok);
+    }
+    const keyOf = (r,c) => letters[c] + (r+1);
+    const get = (r,c) => {
+      const value = sheet.cells[keyOf(r,c)];
+      return typeof value === "string" ? value : "";
+    };
+    const put = (key,value) => {
+      if (value === "") delete sheet.cells[key];
+      else sheet.cells[key] = value;
+    };
+    function snapshot() {
+      notes.undo.push(sheet);
+      if (notes.undo.length>15) notes.undo.shift();
+      sheet = {...sheet,cells:{...sheet.cells}};
+      button("undo").disabled = false;
+    }
+    function render() {
+      const cols = letters.slice(0,sheet.cols).split("");
+      table.innerHTML = `<thead><tr><th></th>${cols.map(c=>'<th scope="col">'+c+'</th>').join("")}</tr></thead>
+        <tbody>${Array.from({length:sheet.rows},(_,r)=>`<tr><th scope="row">${r+1}</th>${cols.map((_,c)=>
+          `<td><textarea rows="1" wrap="off" spellcheck="false" aria-label="${keyOf(r,c)}" data-r="${r}" data-c="${c}"></textarea></td>`).join("")}</tr>`).join("")}</tbody>`;
+      for (const field of table.querySelectorAll("textarea")) {
+        field.value = get(+field.dataset.r,+field.dataset.c);
+      }
+      button("rows").disabled = sheet.rows >= maxRows;
+      button("cols").disabled = sheet.cols >= maxCols;
+      button("undo").disabled = !notes.undo.length;
+    }
+    function focus(r,c) {
+      const field = table.rows[r+1]?.cells[c+1]?.firstElementChild;
+      if (field) { field.focus(); field.select(); }
+    }
+    function commit() { render(); save(); }
+    panel.open = notes.open;
+    if (panel.open) render();
+    if (notes.conflict) setStatus("其他页面已更新此表。请导出当前修改，再刷新。",true);
+    else setStatus(notes.failed ? "保存失败，请先导出备份" : "本机自动保存",notes.failed);
+    panel.ontoggle = () => {
+      notes.open = panel.open;
+      writeTool("notes-open",notes.open);
+      if (panel.open && !table.rows.length) render();
+    };
+    table.onfocusin = e => {
+      table.querySelector(".active-col")?.classList.remove("active-col");
+      table.rows[0].cells[+e.target.dataset.c+1].classList.add("active-col");
+    };
+    table.oninput = e => {
+      const cell = e.target;
+      if (cell.tagName !== "TEXTAREA") return;
+      if (!cell.dataset.edited) { snapshot(); cell.dataset.edited = "1"; }
+      put(cell.getAttribute("aria-label"),cell.value);
+      save();
+    };
+    table.onfocusout = e => {delete e.target.dataset.edited;};
+    table.onkeydown = e => {
+      if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+      const field = e.target;
+      const r = +field.dataset.r, c = +field.dataset.c;
+      const step = e.shiftKey ? -1 : 1;
+      if (e.key === "Enter" && r+step>=0 && r+step<maxRows) {
+        e.preventDefault();
+        if (r+step===sheet.rows) {snapshot(); sheet.rows++; commit();}
+        focus(r+step,c);
+      } else if (e.key==="Tab" && r*sheet.cols+c+step>=0 && r*sheet.cols+c+step<sheet.rows*sheet.cols) {
+        e.preventDefault();
+        const index = r*sheet.cols+c+step;
+        focus(Math.floor(index/sheet.cols),index%sheet.cols);
+      }
+    };
+    table.onpaste = e => {
+      const text = e.clipboardData.getData("text/plain");
+      if (!/[\n\t\r]/.test(text)) return;
+      e.preventDefault();
+      if (text.length>1000000) return setStatus("粘贴内容过大，请分批粘贴。",true);
+      const r = +e.target.dataset.r, c = +e.target.dataset.c;
+      const rows = readGrid(text);
+      if (r+rows.length>maxRows || rows.some(row=>row.length+c>maxCols))
+        return setStatus("超出 500 行或 26 列，未写入。",true);
+      snapshot();
+      sheet.rows = Math.max(sheet.rows, r+rows.length);
+      for (const [i,row] of rows.entries()) {
+        sheet.cols = Math.max(sheet.cols, c+row.length);
+        row.forEach((v,j)=>put(keyOf(r+i,c+j),v));
+      }
+      commit();
+      focus(r,c);
+    };
+    button("rows").onclick = () => {
+      snapshot();
+      const r = sheet.rows;
+      sheet.rows = Math.min(maxRows,r+10);
+      commit();
+      focus(r,0);
+    };
+    button("cols").onclick = () => {
+      snapshot(); sheet.cols++; commit(); focus(0,sheet.cols-1);
+    };
+    button("undo").onclick = () => {
+      if (notes.undo.length) { sheet = notes.undo.pop(); commit(); }
+    };
+    button("clear").onclick = () => {
+      if (!confirm(window.PlatformLanguage?.text("确认清空临时数据表？") || "确认清空临时数据表？")) return;
+      snapshot(); sheet = blank(); commit();
+    };
+    button("export").onclick = () => {
+      let h = 0, w = 0;
+      for (let r=0;r<sheet.rows;r++) for(let c=0;c<sheet.cols;c++) {
+        if (get(r,c)) { h=Math.max(h,r+1); w=Math.max(w,c+1); }
+      }
+      if (!h) return setStatus("暂无数据可导出。");
+      const quote = cell => {
+        // Avoid activating formulas when the text is opened in a spreadsheet.
+        if (/^\s*[=+@-]/.test(cell) && !Number.isFinite(Number(cell))) cell = "'"+cell;
+        return '"'+cell.replaceAll('"','""')+'"';
+      };
+      const csv = Array.from({length:h},(_,r)=>Array.from({length:w},(_,c)=>quote(get(r,c))).join(",")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+      a.download = "临时数据表-"+new Date().toISOString().slice(0,10)+".csv";
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    };
+  }
+
+  function tools(app) {
+    return `${live ? networkPanel(app) : ""}${notesPanel()}<div class="page-head"><div>
       <h1>特征雷诺数计算器</h1>
       <p class="muted">按 Carreau–Yasuda 模型换算，特征剪切速率取来流速度与圆柱直径之比 U∞ / D。</p>
-    </div></div>
+    </div><small class="muted" id="re-saved" role="status">设置自动保存到当前浏览器</small></div>
     <div class="grid re-layout">
       <section class="panel" id="re-inputs">
         <div class="panel-head"><h2>工况参数</h2><button class="btn quiet" type="button" id="re-reset">恢复默认值</button></div>
@@ -1310,7 +1643,7 @@
       </div>
       <section id="re-comparison" hidden>
         <div class="row between"><h3>已标注工况</h3><span class="muted" id="re-comparison-title"></span></div>
-        <p class="muted">图中仅显示 β、a 与当前设置相同的点。载入可恢复该点的全部参数。标注保留至本页刷新。</p>
+        <p class="muted">图中仅显示 β、a 与当前设置相同的点。载入可恢复该点的全部参数。标注随计算器设置保存。</p>
         <div class="table-wrap"><table class="table">
           <thead><tr><th>工况</th><th>n</th><th>Cu</th><th>Re₀</th><th>β / a</th>
           <th>Re<sub>char</sub></th><th>位置与 ΔRe<sub>char</sub></th><th>ΔRe₀</th><th>图中状态</th><th>操作</th></tr></thead>
@@ -1320,11 +1653,32 @@
     </section>`;
   }
 
+  // Only keep a pagehide handler while a camera change is waiting to be saved.
+  let pendingCameraSave;
+  function flushCamera() { pendingCameraSave?.(); }
+  window.addEventListener("pagehide", flushCamera);
+
   function bindReynolds(app, root) {
+    flushCamera();
+    restoreCalculator(app.state);
     const panel = root.querySelector("#re-inputs");
     const inputs = [...panel.querySelectorAll("input")];
     const draft = app.state.reynolds ??= {};
-    const map = bindReynoldsMap(root, app.state);
+    const status = root.querySelector("#re-saved");
+    let initializing = true, timer;
+    function save(moving = false) {
+      if (initializing) return;
+      clearTimeout(timer);
+      pendingCameraSave = null;
+      if (moving) {
+        pendingCameraSave = save;
+        timer = setTimeout(save, 120);
+        return;
+      }
+      const ok = writeTool("reynolds", {fields:draft, map:app.state.reynoldsMap});
+      status.textContent = ok ? "设置已保存到当前浏览器" : "浏览器保存失败，关闭页面后可能丢失设置";
+    }
+    const map = bindReynoldsMap(root, app.state, save);
     for (const input of inputs) input.value = draft[input.name] ?? input.defaultValue;
     const format = value => Number(value.toPrecision(9)).toString();
     function update() {
@@ -1354,10 +1708,19 @@
       update();
     };
     update();
+    initializing = false;
   }
 
   function bind(app, page, root) {
-    if (page === "tools") return bindReynolds(app, root);
+    if (page === "tools") {
+      // The existing calculator keeps its original scientific labels.
+      for (const part of root.children) {
+        if (!part.matches(".net-panel,.tool-notes")) part.setAttribute("data-i18n-keep", "");
+      }
+      bindNetwork(app, root);
+      bindNotes(app, root);
+      return bindReynolds(app, root);
+    }
     const state = data(app);
     if ((page === "post" || page === "plot") && !root.querySelector("form")) {
       root.querySelector("[data-choose-source]")?.addEventListener("click", () => {

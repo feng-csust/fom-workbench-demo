@@ -38,7 +38,7 @@ tbody tr:nth-child(even){background:#fbfcfa}tbody tr:hover{background:#eff7f0}
 .minor{font-size:13px;color:var(--muted)}summary{cursor:pointer}.settings{margin-top:10px;font-size:13px;color:var(--muted)}
 .button{border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--ink);padding:5px 10px;font-size:13px}.button[aria-pressed="true"]{background:var(--base);color:white}.button:disabled{opacity:.4;cursor:default}
 .traces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.trace{padding:10px 11px;border:1px solid #deebe1;background:#f8fbf8;border-radius:8px}.trace h3{font-size:13px}
-#sweep-panel .button[aria-pressed="true"]{background:#e0eee5;border-color:#689482;font-weight:700}
+#sweep-panel .button[aria-pressed="true"]{background:#dceee3;border-color:#538873;color:var(--ink);font-weight:700}
 #sweep-panel .traces{margin-top:12px}
 #sweep-panel .trace canvas{height:130px}
 #sweep-panel select{max-width:100%}
@@ -106,14 +106,14 @@ canvas{width:100%;height:110px;display:block}.trace small{display:block;color:va
 <li><small>演化方式</small><strong id="archive-evolution">静止初始演化</strong></li>
 <li><small>演化自由度</small><strong id="archive-dof">横向自由度</strong></li>
 <li><small>网格与计算域</small><strong id="archive-mesh">35K · 下游长度 24</strong></li>
-<li><small>流体类型</small><strong id="archive-fluid-type">牛顿流体</strong></li>
-<li><small>流变参数与雷诺数</small><strong id="archive-fluid">n = 1 · Re = 60</strong></li>
+<li><small>流体类型</small><strong id="archive-fluid-type">非牛顿 · 剪切稀化</strong></li>
+<li><small>流变参数与雷诺数</small><strong id="archive-fluid">n = 0.6 · Cu = 30 · Re = 30</strong></li>
 <li><small>结构参数</small><strong id="archive-mass">质量比 m = 2</strong></li>
 </ol><p class="tree-note">工况及流速按给定条件展示。后处理数值、完成分布和曲线均为示意。</p></aside>
 <main>
 <section id="overview" aria-label="工况总览" hidden>
 <p class="crumb">归置分类 <span>›</span> 工况总览</p>
-<div class="heading"><h1 id="archive-name">FOM · 35K / 24L · n = 1 · Re = 60 · m = 2</h1><div class="pills"><span class="pill" id="archive-program">横向自由振动</span></div></div>
+<div class="heading"><h1 id="archive-name">FOM · 35K / 24L · n = 0.6 · Re = 30 · Cu = 30 · m = 2</h1><div class="pills"><span class="pill" id="archive-program">横向自由振动</span></div></div>
 <div class="params"><span id="archive-duration-set">设定时长 <b id="archive-duration">500</b></span><span id="archive-dt-set">时间步长 <b id="archive-dt">0.005</b></span><span>已归置 <b id="archive-count">30 个流速</b></span></div>
 <section class="panel" id="sweep-panel" hidden>
   <div class="panel-head"><div><h2>连续演化时程</h2><p class="sub" id="sweep-window"></p></div>
@@ -137,7 +137,7 @@ canvas{width:100%;height:110px;display:block}.trace small{display:block;color:va
 <section id="detail" aria-label="计算记录详情" hidden>
 <p class="crumb"><a href="#overview" id="archive-back">工况总览</a><span>›</span><span id="detail-crumb">流速详情</span></p>
 <div class="heading"><h1 id="detail-title"></h1><div class="controls"><button class="button" id="previous">上一个流速</button><button class="button" id="next">下一个流速</button><button class="button" id="pick-post" hidden>数据后处理</button></div></div>
-<div class="params"><span id="archive-detail-name">FOM · 35K / 24L · n = 1 · Re = 60 · m = 2</span><span id="detail-duration-set">设定时长 <b id="detail-duration">500</b></span><span id="detail-summary"></span></div>
+<div class="params"><span id="archive-detail-name">FOM · 35K / 24L · n = 0.6 · Re = 30 · Cu = 30 · m = 2</span><span id="detail-duration-set">设定时长 <b id="detail-duration">500</b></span><span id="detail-summary"></span></div>
 <label id="run-choice" hidden>计算记录<select id="detail-run"></select></label>
 <p class="sub unavailable-note" id="unavailable-reason" hidden></p>
 <details id="history-source" hidden><summary></summary><p class="sub" style="overflow-wrap:anywhere"></p></details>
@@ -406,8 +406,33 @@ let channels=allChannels.slice(1);
 let sweepRuns=[], sweepRun=null, sweepStage=0, sweepRequest=null, sweepDataKey='', sweepRequested=null;
 const sweepData=new Map();
 const displayTime=t=>Number(Number(t).toPrecision(11)).toString();
+function sweepPreviewEnd(run) {
+  if (!run) return 0;
+  const cached = sweepData.get(run.id + '@' + (run.archived ? 'final' : run.previewAt) + '/0');
+  if (cached) {
+    return Math.max(0, ...['disp', 'cdcl'].map(k => cached[k]?.at(-1)?.[0] || 0));
+  }
+  return Math.max(0, Number(run.previewAt) - 0.5);
+}
+function stageReachable(run, index) {
+  if (!index) return true;
+  if (run.archived) return true;
+  const st = run.stages[index - 1];
+  if (!st || !(Number(run.previewAt) > 0)) return false;
+  const eps = (Number(run.dt) || 0.005) / 100;
+  return sweepPreviewEnd(run) > Number(st.start) + eps;
+}
+function sweepSeries(raw, run, stage) {
+  if (!stage || run.archived) return raw;
+  const start = Number(stage.start), end = Number(stage.end);
+  const eps = (Number(run.dt) || 0.005) / 100;
+  const cut = rows => (rows || []).filter(r => r[0] > start + eps && r[0] <= end + eps);
+  return {disp: cut(raw.disp), cdcl: cut(raw.cdcl)};
+}
 function currentSweepKey(){
-  return sweepRun?sweepRun.id+'@'+(sweepRun.archived?'final':sweepRun.previewAt)+'/'+sweepStage:'';
+  if (!sweepRun) return '';
+  const fetchStage = sweepRun.archived ? sweepStage : 0;
+  return sweepRun.id+'@'+(sweepRun.archived?'final':sweepRun.previewAt)+'/'+fetchStage;
 }
 function showSweep(info) {
   sweepRuns=info.sweeps||[];
@@ -446,19 +471,28 @@ for(const action of ['continue','restart']){
 }
 function renderSweep() {
   if(!sweepRun)return;
+  if(!stageReachable(sweepRun,sweepStage))sweepStage=0;
   const stage=sweepRun.stages[sweepStage-1];
+  const previewEnd=sweepPreviewEnd(sweepRun);
   $('sweep-window').textContent=stage?
     '第 '+sweepStage+' 段 · Uᵣ = '+stage.speed+' · '+stage.start+' < t ≤ '+stage.end:
-    '全程 · '+sweepRun.stages.length+' 段 · 设定结束时刻 '+sweepRun.duration;
+    '全程 · '+sweepRun.stages.length+' 段 · 设定结束时刻 '+sweepRun.duration+
+    (!sweepRun.archived && sweepRun.previewAt>0?' · 预览至 t = '+displayTime(previewEnd||sweepRun.previewAt)+'（每推进 100 刷新）':'');
   const windows=$('sweep-windows');
-  const renderedKey=sweepRun.id+'/'+sweepStage+'/'+sweepRun.archived;
+  const reachableMask=sweepRun.stages.map((_,i)=>stageReachable(sweepRun,i+1)?'1':'0').join('');
+  const renderedKey=sweepRun.id+'/'+sweepStage+'/'+sweepRun.archived+'/'+reachableMask;
   if(windows.dataset.key!==renderedKey){
     windows.dataset.key=renderedKey;
-    const labels=['全程',...sweepRun.stages.map((stage,i)=>'第 '+(i+1)+' 段 · Uᵣ '+stage.speed)];
+    const labels=['全程',...sweepRun.stages.map((st,i)=>'第 '+(i+1)+' 段 · Uᵣ '+st.speed)];
     windows.replaceChildren(...labels.map((label,i)=>{
       const button=make('button','button',label);
+      const reachable=stageReachable(sweepRun,i);
+      const st=i>0?sweepRun.stages[i-1]:null;
       button.type='button';
-      button.disabled=i>0 && !sweepRun.archived;
+      button.disabled=!reachable;
+      if(st)button.title=reachable?
+        '第 '+i+' 段 · Uᵣ = '+st.speed+' · '+st.start+' < t ≤ '+st.end:
+        '预览尚未覆盖此段（起点 t = '+st.start+'，预览每推进 100 刷新）';
       button.setAttribute('aria-pressed',String(i===sweepStage));
       button.onclick=()=>{sweepStage=i;renderSweep();};
       return button;
@@ -466,9 +500,9 @@ function renderSweep() {
   }
   $('sweep-continue').hidden=$('sweep-restart').hidden=!sweepRun.canReplace;
   const key=currentSweepKey();
-  const canRead=sweepRun.archived || (!sweepStage && sweepRun.previewAt>0);
+  const canRead=sweepRun.archived || sweepRun.previewAt>0;
   if(!canRead){
-    $('sweep-trace-note').textContent=sweepRun.status+' · 分段时程将在本机核心数据同步后开放';
+    $('sweep-trace-note').textContent=sweepRun.status+' · 分段时程将在运行预览或本机核心数据同步后开放';
     $('sweep-traces').replaceChildren();
   } else if(sweepData.has(key)){
     paintSweep();
@@ -479,14 +513,14 @@ function renderSweep() {
     sweepDataKey=key;
     $('sweep-trace-note').textContent='正在读取时程…';
     $('sweep-traces').replaceChildren();
-    const suffix=sweepStage?'?stage='+sweepStage:'';
+    const suffix=(sweepRun.archived && sweepStage)?'?stage='+sweepStage:'';
     fetch('/api/traces/'+encodeURIComponent(sweepRun.id)+suffix,{signal:request.signal,cache:'no-store'})
       .then(response=>{if(!response.ok)throw Error();return response.json();})
       .then(data=>{
         if(request.signal.aborted)return;
         sweepData.set(key,data);
         if(sweepData.size>12)sweepData.delete(sweepData.keys().next().value);
-        if(key===currentSweepKey())paintSweep();
+        if(key===currentSweepKey())renderSweep();
       })
       .catch(()=>{
         if(!request.signal.aborted && key===currentSweepKey())$('sweep-trace-note').textContent='时程读取失败，请核对本机仓库。';
@@ -495,16 +529,36 @@ function renderSweep() {
 }
 function paintSweep(){
   const charts=$('sweep-traces');
-  const data=sweepData.get(currentSweepKey());
-  if(!sweepRun || !data || $('sweep-panel').hidden || $('overview').hidden)return;
+  const raw=sweepData.get(currentSweepKey());
+  if(!sweepRun || !raw || $('sweep-panel').hidden || $('overview').hidden)return;
   const stage=sweepRun.stages[sweepStage-1];
+  const data=sweepSeries(raw,sweepRun,stage);
   const selected=sweepRun.dof==='xy'?allChannels:allChannels.slice(1);
   const t0=Number(stage?.start||0);
   const last=Math.max(0,...['disp','cdcl'].map(k=>data[k]?.at(-1)?.[0]||0));
-  const t1=Number(stage?.end||last||sweepRun.duration);
-  $('sweep-trace-note').textContent=last?(sweepStage?'按原始采样时间截取 · 保留全程时间坐标':'竖线为阶段切换时刻'):'该区间暂无时程采样';
-  if(charts.dataset.series!==currentSweepKey() || !charts.childElementCount){
-    charts.dataset.series=currentSweepKey();
+  const dt=Number(sweepRun.dt)||0.005;
+  const stageEnd=stage?Number(stage.end):0;
+  const partialStage=!!stage && !sweepRun.archived && last>t0 && last<stageEnd-dt;
+  const t1=stage?(partialStage?last:stageEnd):(last||sweepRun.duration);
+  const totalEnd=Number(sweepRun.duration)||0;
+  const transitions=!stage?
+    sweepRun.stages.map(point=>Number(point.end)).filter(end=>end>t0 && end<=t1+dt && end<totalEnd-dt):[];
+  if(!last){
+    $('sweep-trace-note').textContent='该区间暂无时程采样';
+  } else if(stage){
+    $('sweep-trace-note').textContent=sweepRun.archived?
+      '按原始采样时间截取 · 保留全程时间坐标':
+      (partialStage?
+        '运行中预览截取 · 已算至 t = '+displayTime(last)+'（本段目标 '+stage.end+'）':
+        '运行中预览截取 · 保留全程时间坐标');
+  } else {
+    $('sweep-trace-note').textContent=transitions.length?
+      '橙色虚线为阶段切换时刻':
+      '尚未进入下一阶段 · 切换后将以橙色虚线标示';
+  }
+  const renderKey=currentSweepKey()+'#'+sweepStage;
+  if(charts.dataset.series!==renderKey || !charts.childElementCount){
+    charts.dataset.series=renderKey;
     charts.replaceChildren(...selected.map(ch=>{
       const card=make('div','trace');
       const canvas=make('canvas');
@@ -532,7 +586,7 @@ function paintSweep(){
       low=Math.min(low,row[channel.column]);
       high=Math.max(high,row[channel.column]);
     }
-    const x0=52,x1=width-11,y0=10,y1=height-23;
+    const x0=52,x1=width-11,y0=transitions.length?18:10,y1=height-23;
     const x=t=>x0+(x1-x0)*Math.max(0,Math.min(1,(t-t0)/(t1-t0||1)));
     const y=v=>low===high?(y0+y1)/2:y1-(y1-y0)*(v-low)/(high-low);
     ctx.textAlign='right';
@@ -541,10 +595,6 @@ function paintSweep(){
     for(const value of new Set([low,high])){
       ctx.fillText(Number(value.toPrecision(4)),x0-5,y(value)+4,x0-7);
       ctx.moveTo(x0,y(value));ctx.lineTo(x1,y(value));
-    }
-    if(!stage)for(const point of sweepRun.stages){
-      const end=Number(point.end);
-      if(end<t1){ctx.moveTo(x(end),y0);ctx.lineTo(x(end),y1);}
     }
     ctx.stroke();
     ctx.fillText(displayTime(t1),x1,height-5);
@@ -558,6 +608,36 @@ function paintSweep(){
     if(rows.length===1){
       ctx.fillStyle=channel.color;
       ctx.beginPath();ctx.arc(x(rows[0][0]),y(rows[0][channel.column]),2,0,Math.PI*2);ctx.fill();
+    }
+    if(transitions.length){
+      ctx.save();
+      let lastLabelRight=-Infinity;
+      for(const end of transitions){
+        const px=x(end);
+        ctx.setLineDash([]);
+        ctx.strokeStyle='rgba(255,255,255,0.82)';
+        ctx.lineWidth=2.8;
+        ctx.beginPath();
+        ctx.moveTo(px,y0);ctx.lineTo(px,y1);
+        ctx.stroke();
+        ctx.setLineDash([4,3]);
+        ctx.strokeStyle='#c45d1f';
+        ctx.lineWidth=1.4;
+        ctx.beginPath();
+        ctx.moveTo(px,y0);ctx.lineTo(px,y1);
+        ctx.stroke();
+        const tag=displayTime(end);
+        const tw=ctx.measureText(tag).width;
+        const lx=Math.max(x0+tw/2,Math.min(x1-tw/2,px));
+        if(lx-tw/2>=lastLabelRight+6){
+          ctx.setLineDash([]);
+          ctx.fillStyle='#9a4310';
+          ctx.textAlign='center';
+          ctx.fillText(tag,lx,12);
+          lastLabelRight=lx+tw/2;
+        }
+      }
+      ctx.restore();
     }
   }
 }

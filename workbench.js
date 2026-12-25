@@ -369,18 +369,23 @@
   function arraySummary(fields){
     const arrays=fields.filter(isPair);
     if(arrays.length!==2)return '点「＋ 绑定参数」选择 ur_list 和 t_duration_list。阶段数和计算总时长由两组数组自动确定。';
-    const read=name=>arrays.find(f=>f.var===name).default.trim()
-      .replace(/^\(\/|\/\)$|^\[|\]$/g,'').replace(/&/g,'').split(/[,，、]/)
-      .map(v=>Number(v.trim().replace(/[dD]/,'e')));
-    const speeds=read('ur_list'), times=read('t_duration_list');
+    const expand=window.ResearchOperations?.expandRange;
+    const read=name=>{
+      const raw=arrays.find(f=>f.var===name).default.trim();
+      if(expand)return expand(raw,{ordered:true,allowDescending:true,allowScientific:true,maxItems:200,label:name}).map(Number);
+      return raw.replace(/^\(\/|\/\)$|^\[|\]$/g,'').replace(/&/g,'').split(/[,，、]/).map(v=>Number(v.trim().replace(/[dD]/,'e')));
+    };
+    let speeds,times;
+    try{ speeds=read('ur_list'); times=read('t_duration_list'); }
+    catch(err){ return err.message; }
     if(speeds.length!==times.length)return '两组数组长度不一致。流速 '+speeds.length+' 项，时长 '+times.length+' 项。';
     if(speeds.length<2||speeds.length>200||[...speeds,...times].some(n=>!Number.isFinite(n)||n<=0))
-      return '请用逗号分隔，每组填写 2 至 200 个正数。';
+      return '请用逗号或 [起点,终点;步长] 提供 2 至 200 个正数。';
     const up=speeds.every((v,i)=>!i||v>=speeds[i-1]);
     if(!up&&!speeds.every((v,i)=>!i||v<=speeds[i-1]))return '请按递增或递减顺序填写流速。相邻流速可以相同。';
     const total=Number(times.reduce((a,b)=>a+b,0).toPrecision(14));
     return 'num_ur_steps = '+speeds.length+'　·　tmax_calc = '+total+'　·　'+(up?'递增':'递减')+
-      '。两组数组用逗号分隔，按位置配对，保留重复值。';
+      '。支持逗号分隔单值或 [起点,终点;步长]，按位置配对，保留重复值。';
   }
 
   function showPanel(ctx) {
@@ -779,6 +784,7 @@
         <p>${escape(program.name)} · 版本 ${program.version}　${escape(resource.name)}</p>
         <p>${draft.tag==='续算工况'?'续算结束时刻':'计算时长'} ${escape(plan.duration)}　Δt = ${escape(plan.dt)}</p>
         ${plan.rangeInfo?`<p>${escape(plan.rangeInfo.map(row=>'Uᵣ '+row.speed+' · 时长 '+row.duration).join(' → '))}</p>`:plan.stages?`<p>${plan.stages.length} 个连续阶段 · ${escape(plan.stages.map(stage=>stage.speed).join(' → '))} · m = ${escape(draft.m)}</p>`:''}
+        ${flowSummary(plan)}
         ${plan.event==='LSA'?'<p>'+escape(draft.tag==='续算工况'?'沿用 LSA 进度，不重复施加扰动':baseCaption(plan.base))+'</p>':''}
         ${draft.speeds?`<p>Uᵣ　${escape(draft.speeds)}　m = ${escape(draft.m)}</p>`:''}
         ${plan.event==='SFD'?`<p>${plan.monitor?'误差 '+escape(plan.monitor.op)+' '+escape(plan.monitor.epsilon)+'，连续 '+plan.monitor.consecutive+' 步，峰后连续达标 '+escape(plan.monitor.settleWindow??'5')+' 个时间单位，并确认整体下降':'未启用检测器，按时长结束'}</p>`:''}
@@ -814,6 +820,7 @@
           const result=await res.json();
           if(!res.ok || !result.ok){message(dlg,result.error||'提交失败，请核对工位。',true);return;}
           ctx.app.state.interfaceRequest=null;
+          delete ctx.app.state.workbenchDrafts?.[program.id];
           dlg.close();
           ctx.app.navigate('compute');
           await window.ResearchOperations.refresh(ctx.app,true);
@@ -970,6 +977,82 @@
     };
   }
 
+  function flowSummary(plan) {
+    const f=plan.initialFlow;
+    if(!f)return '';
+    const [first,next]=plan.stages;
+    return `<div class="callout"><strong>继承独立 FOM</strong> · Uᵣ = ${escape(f.speed)} · ${escape(f.hostName)} · #${escape(f.execution)}
+      · ${escape(f.file)} · t = ${escape(f.time)}<br>
+      <span>首阶段时长</span>　${escape(f.time)} + ${escape(f.extra)} = ${escape(first.end)} ·
+      ${Number(f.extra)===0?'<span>直接进入下一阶段</span>':'<span>首阶段结束后切换</span>'} → Uᵣ = ${escape(next.speed)}
+      <br><span>继承该时刻及之前的时程，原工况保持不变。</span></div>`;
+  }
+
+  function bindFlowPicker(ctx,form,currentDraft,program) {
+    const panel=form.querySelector('[data-flow-panel]');
+    if(!panel)return null;
+    const tag=form.querySelector('[data-tag]');
+    const find=key=>panel.querySelector('[data-flow-'+key+']');
+    const mode=find('mode'), cases=find('case'), steps=find('step'), search=find('search');
+    let revision=0;
+    const resetBins=()=>steps.replaceChildren(new Option('请选择 BIN 文件',''));
+    const reset=()=>{
+      revision++;
+      cases.replaceChildren(new Option('请先查找匹配工况',''));
+      resetBins();
+    };
+    const sync=()=>{
+      reset();
+      panel.hidden=tag.value==='续算工况';
+      if(panel.hidden)mode.value='fresh';
+      find('options').hidden=mode.value!=='manual';
+      find('hint').hidden=mode.value==='fresh';
+      form.querySelector('[data-flow-extra]').hidden=mode.value==='fresh';
+    };
+    mode.onchange=sync;
+    tag.addEventListener('change',sync);
+    form.querySelector('[data-original]').addEventListener('change',sync);
+    const timeKey=program.fields.find(f=>f.var==='t_duration_list')?.key;
+    form.addEventListener('input',e=>{
+      if(timeKey && e.target.dataset.value===timeKey)return;
+      if(!panel.contains(e.target) && !e.target.matches('[data-host],[data-reason],[data-execution-mode],[data-op-field]'))reset();
+    });
+    sync();
+    const query=async id=>{
+      const token=++revision;
+      const result=await request(ctx.token,{...currentDraft().draft,action:'flow-choices',initialFlow:{mode:'manual',id}});
+      return token===revision && form.isConnected?result:null;
+    };
+    search.onclick=()=>perform(ctx.root,search,async()=>{
+      reset();
+      const result=await query('');
+      if(!result)return;
+      cases.replaceChildren(new Option(result.cases.length?'请选择独立 FOM 工况':'没有匹配工况',''));
+      for(const r of result.cases)cases.add(new Option(r.label,r.id));
+    });
+    cases.onchange=()=>perform(ctx.root,null,async()=>{
+      revision++;
+      resetBins();
+      if(!cases.value)return;
+      steps.replaceChildren(new Option('正在读取 BIN 目录…',''));
+      try{
+        const result=await query(cases.value);
+        if(!result)return;
+        resetBins();
+        if(!result.bins.length)steps.options[0].text='未找到可选 BIN';
+        for(const b of result.bins)steps.add(new Option('t = '+b.time+' · '+b.file,String(b.step)));
+      }catch(error){resetBins();throw error;}
+    });
+    return draft=>{
+      if(panel.hidden || mode.value==='fresh')return;
+      draft.initialFlow={mode:mode.value};
+      if(mode.value==='manual'){
+        if(!cases.value || !steps.value)throw Error('请指定独立 FOM 工况和 BIN 文件。');
+        Object.assign(draft.initialFlow,{id:cases.value,step:Number(steps.value)});
+      }
+    };
+  }
+
   function bindBasePicker(ctx,form,currentDraft) {
     const find=selector=>form.querySelector(selector);
     const manual=find('[data-base-manual]'), area=find('[data-base-options]'), cases=find('[data-base]');
@@ -1037,8 +1120,10 @@
       const id=select.value;
       select.value=selected;
       if(id===selected)return;
-      if(id==='fom')app.navigate('submit');
-      else app.navigate('submit?'+new URLSearchParams({program:id,...(mesh?.value?{mesh:mesh.value}:{})}));
+      if(id==='fom'){
+        app.setSubmitTarget?.('');
+        app.navigate('submit');
+      } else app.navigate('submit?'+new URLSearchParams({program:id,...(mesh?.value?{mesh:mesh.value}:{})}));
     };
   }
   async function submission(ctx, id) {
@@ -1055,9 +1140,11 @@
       return program.fields.filter(f=>advancedField(f)===advanced).map(f=>`
         <label class="field${isArray(f)?' wb-array-value':''}">
           <span>${escape(f.label)}</span>
+          ${run?.initialFlow && f.var==='t_duration_list'?'<small class="muted" data-flow-extra hidden>第一项填追加时长，填 0 直接切换到第二个流速。其余项仍填各段时长。</small>':''}
           <input data-value="${f.key}" ${f.role==='mass'?'data-mass':''} spellcheck="false" maxlength="${isArray(f)?12000:48}"
             ${locked(f)?'readonly':f.role==='mass'&&!vibrating?'':'required'} value="${escape(locked(f)&&f.sourceMode!=='original'?'预览时解析':f.default)}">
-          <small class="muted">${escape(f.var)} · ${kindName(f)} · ${escape(sourceLabel(f))}${f.min?'　≥ '+escape(f.min):''}${f.max?'　≤ '+escape(f.max):''}${f.role==='mass'&&!vibrating&&!locked(f)?' · 选填，留空沿用接口默认值':''}</small>
+          <small class="muted">${escape(f.var)} · ${kindName(f)} · ${escape(sourceLabel(f))}${isPair(f)||f.kind==='series'?' · 支持单值或 [起点,终点;步长]':''}${f.min?'　≥ '+escape(f.min):''}${f.max?'　≤ '+escape(f.max):''}${f.role==='mass'&&!vibrating&&!locked(f)?' · 选填，留空沿用接口默认值':''}</small>
+          ${isPair(f)||f.kind==='series'?`<small class="muted mono wb-seq-preview" data-seq-preview="${f.key}" aria-live="polite"></small>`:''}
         </label>`).join('');
     }
     const m=program.monitor;
@@ -1098,6 +1185,23 @@ ${vibrating?`<label class="field">演化自由度<select data-dof>${options(pair
           <p class="muted" data-mode-note></p>
           <div class="wb-points" data-old-points></div>
         </section>
+        ${run.initialFlow?`
+        <section class="wb-history stack" data-flow-panel>
+          <label class="field">初始流场来源<select data-flow-mode>
+            <option value="fresh">从头计算</option>
+            <option value="auto">自动匹配独立 FOM 的最新有效 BIN</option>
+            <option value="manual">手动选择独立 FOM 工况和 BIN</option>
+          </select></label>
+          <p class="muted" data-flow-hint hidden>按首个流速、物性、网格和时间设置匹配。首段填追加时长，预览时自动加上 BIN 时刻。原工况保留。</p>
+          <div data-flow-options hidden>
+            <div class="wb-actions"><button type="button" class="btn" data-flow-search>查找匹配的 FOM 工况</button></div>
+            <div class="grid cols-2">
+              <label class="field">独立 FOM 工况<select data-flow-case></select></label>
+              <label class="field">BIN 文件<select data-flow-step></select></label>
+            </div>
+            <p class="muted">仅列出已计算时间内的非零档位，预览时复核所选文件和时程。</p>
+          </div>
+        </section>`:''}
         ${run.event==='LSA'?`
         <section class="wb-history stack" data-base-panel>
           <div class="row between"><h3>SFD 基流</h3>
@@ -1196,6 +1300,113 @@ ${vibrating?`<label class="field">演化自由度<select data-dof>${options(pair
       return {resource,draft,physical};
     }
     const basePicker=run?.event==='LSA'?bindBasePicker(ctx,form,currentDraft):null;
+    const attachFlow=bindFlowPicker(ctx,form,currentDraft,program);
+    const seqFields=program.fields.filter(f=>isPair(f)||f.kind==='series');
+    function updateSeqPreviews(){
+      if(!seqFields.length || !ops.expandRange)return;
+      const flowActive=form.querySelector('[data-flow-mode]')?.value && form.querySelector('[data-flow-mode]').value!=='fresh';
+      const parsed={};
+      for(const f of seqFields){
+        const inp=form.querySelector('[data-value="'+f.key+'"]');
+        const out=form.querySelector('[data-seq-preview="'+f.key+'"]');
+        if(!inp || !out)continue;
+        try{
+          const list=ops.expandRange(inp.value,{
+            ordered:isPair(f),
+            allowDescending:isPair(f),
+            allowInitialZero:!!(flowActive && f.var==='t_duration_list'),
+            allowScientific:true,
+            maxItems:isPair(f)?200:10000,
+            label:f.label||f.var,
+          });
+          parsed[f.var]=list;
+          const preview=list.length>16?list.slice(0,12).join('、')+' … '+list.slice(-3).join('、'):list.join('、');
+          out.textContent='共 '+list.length+' 项 · '+preview;
+        }catch(err){
+          out.textContent=err.message;
+        }
+      }
+      if(paired && parsed.ur_list && parsed.t_duration_list){
+        const out=form.querySelector('[data-seq-preview="'+seqFields.find(f=>f.var==='t_duration_list')?.key+'"]');
+        if(out && parsed.ur_list.length!==parsed.t_duration_list.length){
+          out.textContent+='（流速 '+parsed.ur_list.length+' 项，时长 '+parsed.t_duration_list.length+' 项，请逐项对应）';
+        }
+      }
+    }
+    const canKeepDraft=!ctx.app.params.has('action');
+    const savedDraft=canKeepDraft?ctx.app.state.workbenchDrafts?.[id]:null;
+    const saveDraft=()=>{
+      if(!canKeepDraft || !form.isConnected)return;
+      const values={};
+      for(const inp of form.querySelectorAll('[data-value]:not([readonly])'))values[inp.dataset.value]=inp.value;
+      (ctx.app.state.workbenchDrafts ||= {})[id]={
+        mesh:mesh?.value||'',
+        dof:dof?.value||'',
+        mass:mass?.value||'',
+        speeds:speeds?.value||'',
+        duration:form.querySelector('[data-duration]')?.value||'',
+        tag:form.querySelector('[data-tag]')?.value||'',
+        reason:form.querySelector('[data-reason]')?.value||'',
+        reference:form.querySelector('[data-reference]')?.value||'',
+        executionMode:form.querySelector('[data-execution-mode]')?.value||'',
+        buildMode:form.querySelector('[data-op-field="buildMode"]')?.value||'',
+        monitorEnabled:!!monitorToggle?.checked,
+        settleWindow:settleWindow?.value||'',
+        host:form.querySelector('[data-host]')?.value||'',
+        advancedOpen:!!form.querySelector('details')?.open,
+        flowMode:form.querySelector('[data-flow-mode]')?.value||'',
+        baseManual:!!form.querySelector('[data-base-manual]')?.checked,
+        values,
+      };
+    };
+    if(savedDraft){
+      if(savedDraft.mesh && !ctx.app.params.has('mesh') && [...mesh.options].some(o=>o.value===savedDraft.mesh)){
+        mesh.value=savedDraft.mesh;
+        updateGrid();
+      }
+      if(dof && savedDraft.dof && [...dof.options].some(o=>o.value===savedDraft.dof))dof.value=savedDraft.dof;
+      if(mass && savedDraft.mass!=='')mass.value=savedDraft.mass;
+      if(speeds && savedDraft.speeds!=='')speeds.value=savedDraft.speeds;
+      if(vibrating && !paired)dof?.dispatchEvent(new Event('change'));
+      for(const [k,v] of Object.entries(savedDraft.values||{})){
+        const inp=form.querySelector('[data-value="'+k+'"]:not([readonly])');
+        if(inp)inp.value=v;
+      }
+      const setVal=(sel,val)=>{const el=form.querySelector(sel);if(el && val!=='' && val!==undefined)el.value=val;};
+      setVal('[data-duration]',savedDraft.duration);
+      setVal('[data-tag]',savedDraft.tag);
+      form.querySelector('[data-tag]')?.dispatchEvent(new Event('change'));
+      setVal('[data-reason]',savedDraft.reason);
+      setVal('[data-reference]',savedDraft.reference);
+      setVal('[data-execution-mode]',savedDraft.executionMode);
+      setVal('[data-op-field="buildMode"]',savedDraft.buildMode);
+      if(monitorToggle){
+        monitorToggle.checked=!!savedDraft.monitorEnabled;
+        monitorToggle.dispatchEvent(new Event('change'));
+      }
+      setVal('[data-settle-window]',savedDraft.settleWindow);
+      const det=form.querySelector('details');
+      if(det)det.open=!!savedDraft.advancedOpen;
+      const flowMode=form.querySelector('[data-flow-mode]');
+      if(flowMode && savedDraft.flowMode && [...flowMode.options].some(o=>o.value===savedDraft.flowMode)){
+        flowMode.value=savedDraft.flowMode;
+        flowMode.dispatchEvent(new Event('change'));
+      }
+      const baseManual=form.querySelector('[data-base-manual]');
+      if(baseManual && savedDraft.baseManual){
+        baseManual.checked=true;
+        baseManual.dispatchEvent(new Event('change'));
+      }
+      const hostSel=form.querySelector('[data-host]');
+      if(hostSel && savedDraft.host && [...hostSel.options].some(o=>o.value===savedDraft.host && !o.disabled)){
+        hostSel.value=savedDraft.host;
+        chooseHost?.();
+      }
+    }
+    updateSeqPreviews();
+    form.addEventListener('input',()=>{updateSeqPreviews();saveDraft();});
+    form.addEventListener('change',()=>{updateSeqPreviews();saveDraft();});
+    form.querySelector('details')?.addEventListener('toggle',saveDraft);
     const submit=async (button,send)=>{
       if(form.hasAttribute('data-busy'))return;
       const host=chooseHost?.();
@@ -1209,6 +1420,7 @@ ${vibrating?`<label class="field">演化自由度<select data-dof>${options(pair
           const duration=form.querySelector('[data-duration]');
           if(duration && !duration.reportValidity())return;
           basePicker?.attach(draft);
+          attachFlow?.(draft);
           attachSources?.(draft);
           if(draft.sources && !host)throw Error('请先选择执行主机，平台会核对原记录及所选工位。');
           const runnable=run && resource.grid.family;
@@ -1246,6 +1458,7 @@ ${vibrating?`<label class="field">演化自由度<select data-dof>${options(pair
               'Uᵣ '+row.speed+'（'+(row.duration==='0'?'时长为 0，不演化':'时长 '+row.duration)+'）').join('，');
             diff.querySelector('.table-wrap').before(note);
           }
+          if(plan.initialFlow)diff.insertAdjacentHTML('afterbegin',flowSummary(plan));
           if(summary)diff.insertAdjacentHTML('afterbegin',summary);
           if(plan.base)basePicker.show(plan.base);
           if(send)await confirmRun(ctx,host,program,draft,plan,resource,review,summary);

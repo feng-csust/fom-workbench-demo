@@ -96,11 +96,31 @@
       id:state.events.length + 1, date:dateNow(), time:timeNow(), ...detail
     });
   }
-  function expandSpeeds(source) {
-    const text = source.normalize('NFKC').replaceAll('【','[').replaceAll('】',']').trim();
-    if (!text) throw new Error('请填写至少一个折合流速。');
-    const number = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
-    const item = new RegExp('\\s*(?:\\[\\s*('+number+')\\s*,\\s*('+number+')\\s*;\\s*('+number+')\\s*\\]|('+number+'))\\s*','y');
+  function unwrapRangeList(text) {
+    if (text.startsWith('(/') && text.endsWith('/)')) return text.slice(2, -2).replaceAll('&', '').trim();
+    if (!text.startsWith('[') || !text.endsWith(']')) return text;
+    let depth = 0, hasTopSemi = false;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '[') depth++;
+      else if (text[i] === ']') {
+        depth--;
+        if (depth === 0 && i !== text.length - 1) return text;
+      } else if (text[i] === ';' && depth === 1) hasTopSemi = true;
+    }
+    return depth === 0 && !hasTopSemi ? text.slice(1, -1).trim() : text;
+  }
+  function expandRange(source, options={}) {
+    const {
+      ordered=false, allowDescending=false, allowZero=false,
+      allowInitialZero=false, allowScientific=false, maxItems=10000, label='折合流速'
+    } = options;
+    let text = String(source ?? '').normalize('NFKC').replaceAll('【','[').replaceAll('】',']').replaceAll('、',',').trim();
+    text = unwrapRangeList(text);
+    if (!text) throw new Error('请填写至少一个'+label+'。');
+    const plainNum = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
+    const numPat = allowScientific ? '(?:[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[dDeE][+-]?\\d+)?)' : plainNum;
+    const stepPat = allowScientific ? numPat : '(?:[+-]?'+plainNum+')';
+    const item = new RegExp('\\s*(?:\\[\\s*('+numPat+')\\s*,\\s*('+numPat+')\\s*;\\s*('+stepPat+')\\s*\\]|('+numPat+'))\\s*','y');
     const parts = [];
     let position = 0;
     // A sticky expression consumes one whole item, including the comma within a range.
@@ -108,7 +128,8 @@
       item.lastIndex = position;
       const match = item.exec(text);
       if (!match) throw new Error('请检查第 '+(position+1)+' 个字符附近的单值或区间。');
-      if (match.slice(1).some(n=>n?.length>24)) throw new Error('每个数值最多 24 个字符。');
+      const maxChars = allowScientific ? 48 : 24;
+      if (match.slice(1).some(n=>n?.length>maxChars)) throw new Error('每个数值最多 '+maxChars+' 个字符。');
       parts.push(match[4] !== undefined ? [match[4]] : match.slice(1,4));
       position = item.lastIndex;
       if (position === text.length) break;
@@ -117,30 +138,81 @@
       }
       position++;
     }
-    const digits = parts.flat().reduce((max, value) => Math.max(max, value.split('.')[1]?.length ?? 0), 0);
-    const integer = value => {
-      const [whole, fraction=''] = value.split('.');
-      return BigInt((whole || '0') + fraction.padEnd(digits, '0'));
-    };
-    const ticks = new Set();
-    for (const part of parts) {
-      const [start, end, step] = part.map(integer);
-      if (end === undefined) {
-        ticks.add(start);
-      } else {
-        if (step === 0n || end < start) throw new Error('区间步长须大于零，终点须大于或等于起点。');
-        if ((end - start) / step >= 10000n) throw new Error('单个区间最多展开 10000 个流速。');
-        for (let point = start; point <= end; point += step) ticks.add(point);
-      }
-      if (ticks.size > 10000) throw new Error('每个工况最多预览 10000 个流速。');
+    const normParts = parts.map(p => p.map(v => {
+      const s = v.trim().replace(/[dD]/g, 'e');
+      if (!/[eE]/.test(s)) return s.replace(/^\+/, '');
+      const n = Number(s);
+      if (!Number.isFinite(n)) throw new Error('数值无效。');
+      const sci = n.toPrecision(15).replace(/\.?0+(?=e|$)/, '');
+      if (!/[eE]/.test(sci)) return sci;
+      const [mant, expStr] = sci.toLowerCase().split('e');
+      const exp = Number(expStr);
+      if (Math.abs(exp) > 12) return sci;
+      const sign = mant.startsWith('-') ? '-' : '';
+      const [w, f=''] = mant.replace(/^[+-]/, '').split('.');
+      const all = w + f;
+      const pos = w.length + exp;
+      if (pos <= 0) return sign + '0.' + '0'.repeat(-pos) + all;
+      if (pos >= all.length) return sign + all + '0'.repeat(pos - all.length);
+      return sign + all.slice(0, pos) + '.' + all.slice(pos);
+    }));
+    if (normParts.flat().some(s => /[eE]/.test(s))) {
+      if (normParts.some(p => p.length > 1)) throw new Error('区间不支持极大或极小科学计数法。');
+      const out = normParts.map(p => p[0]);
+      if (out.some(s => !Number.isFinite(Number(s)) || Number(s) < 0)) throw new Error(label+'须为有效非负数。');
+      return out;
     }
-    if (ticks.has(0n)) throw new Error('折合流速须大于零。');
-    return [...ticks].sort((a,b) => a < b ? -1 : a > b ? 1 : 0).map(value => {
+    const digits = normParts.flat().reduce((max, value) => Math.max(max, value.split('.')[1]?.length ?? 0), 0);
+    const integer = value => {
+      const neg = value.startsWith('-');
+      const [whole, fraction=''] = (neg ? value.slice(1) : value).split('.');
+      const mag = BigInt((whole || '0') + fraction.padEnd(digits, '0'));
+      return neg ? -mag : mag;
+    };
+    const out = [];
+    const seen = new Set();
+    const push = val => {
+      if (val < 0n) throw new Error(label+'不能为负数。');
+      if (val === 0n && !allowZero) {
+        const isFirst = ordered ? out.length === 0 : seen.size === 0;
+        if (!(allowInitialZero && ordered && isFirst)) throw new Error(label+'须大于零。');
+      }
+      if (ordered) {
+        out.push(val);
+        if (out.length > maxItems) throw new Error('每个工况最多展开 '+maxItems+' 个'+label+'。');
+      } else {
+        seen.add(val);
+        if (seen.size > maxItems) throw new Error('每个工况最多预览 '+maxItems+' 个'+label+'。');
+      }
+    };
+    for (const part of normParts) {
+      const [start, end, rawStep] = part.map(integer);
+      if (end === undefined) {
+        push(start);
+      } else {
+        if (rawStep === 0n) throw new Error('区间步长须大于零。');
+        if (start <= end) {
+          if (rawStep < 0n) throw new Error('区间步长须大于零，终点须大于或等于起点。');
+          if ((end - start) / rawStep >= BigInt(maxItems)) throw new Error('单个区间最多展开 '+maxItems+' 个'+label+'。');
+          for (let point = start; point <= end; point += rawStep) push(point);
+        } else {
+          if (!allowDescending) throw new Error('区间步长须大于零，终点须大于或等于起点。');
+          const step = rawStep < 0n ? -rawStep : rawStep;
+          if ((start - end) / step >= BigInt(maxItems)) throw new Error('单个区间最多展开 '+maxItems+' 个'+label+'。');
+          for (let point = start; point >= end; point -= step) push(point);
+        }
+      }
+    }
+    const finalList = ordered ? out : [...seen].sort((a,b) => a < b ? -1 : a > b ? 1 : 0);
+    return finalList.map(value => {
       const textValue = value.toString().padStart(digits + 1, '0');
       if (digits === 0) return textValue;
       const fraction = textValue.slice(-digits).replace(/0+$/, '');
       return textValue.slice(0,-digits) + (fraction ? '.' + fraction : '');
     });
+  }
+  function expandSpeeds(source) {
+    return expandRange(source, {ordered:false, allowDescending:false, maxItems:10000, label:'折合流速'});
   }
   function speedPreview(text) {
     try {
@@ -675,7 +747,6 @@
     if (!window.__DEMO_MOCK__) setInterval(check,4000);
     document.addEventListener('visibilitychange',check);
     window.addEventListener('hashchange',check);
-    window.addEventListener('hashchange',check);
   }
 
   function reviewReplacement(app,plan) {
@@ -832,31 +903,179 @@
       '" data-job-id="'+app.escape(targets[0].id)+'"'+(state.disconnected || state.commandBusy?' disabled':'')+'>'+label+'</button>';
   }
 
-  function liveJobTable(app,state,batches,jobs) {
+  const runPageSize = 10;
+  const activeRunStatuses = new Set([
+    '待投递','投递中','待算池','编译中','计算中','暂停中','已暂停','恢复中','提前结束中','中断恢复',
+    '待算','分支排队中','分支识别中',
+  ]);
+  const running = job => activeRunStatuses.has(job.status);
+  const runFilters = {
+    running:'正在计算',
+    station:'工位任务',
+    era:'本机任务',
+    all:'所有任务',
+    clean:'已清理记录',
+  };
+  function runView(state) {
+    const view = state.runView ??= {filter:'running', pages:{}, folds:new Map(), positions:new Map()};
+    if (!Object.hasOwn(runFilters, view.filter)) view.filter = 'running';
+    view.pages ??= {};
+    return view;
+  }
+
+  function runGroups(state) {
     const groups = new Map();
-    for (const job of jobs) {
-      const key = submissionOf(job);
-      if (!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push(job);
+    function add(job,kind,id) {
+      const key = kind+':'+id;
+      if (!groups.has(key)) groups.set(key,{key,kind,jobs:[],submitted:job.submitted || '',active:false});
+      const group = groups.get(key);
+      group.jobs.push(job);
+      group.active ||= running(job);
     }
-    const sections = [...groups.values()].reverse().map(group=>{
-      const count = new Set(group.map(job=>job.batch)).size;
-      const title = group.length>1 ? '<tr class="ops-batch"><th colspan="6" scope="rowgroup"><div class="row between">'+
-        '<span>同次提交 · '+count+' 组工况 · '+group.length+' 项计算任务</span>'+
-        commandButton(app,state,group,'submission')+'</div></th></tr>' : '';
-      return '<tbody>'+title+group.map(job=>jobRow(app,state,job,batches.get(job.batch))).join('')+'</tbody>';
-    });
-    return '<div class="table-wrap"><table class="table ops-runs"><thead><tr><th>工况 / 任务</th>'+
+    for (const job of state.jobs) add(job,job.status==='已清理'?'clean':'station',submissionOf(job) || job.id);
+    // Legacy ERA entries have submission=0. They are unrelated individual runs.
+    for (const job of state.era ?? []) add(job,'era',job.submission || job.id);
+    return [...groups.values()].sort((a,b)=>Number(b.active)-Number(a.active) ||
+      b.submitted.localeCompare(a.submitted));
+  }
+
+  function runTable(app,state,batches,group) {
+    const {jobs,kind,key,active} = group;
+    const action = kind!=='era' && jobs.length>1 ? commandButton(app,state,jobs,'submission') : '';
+    const table = rows => kind==='era' ? window.PlatformEra.queueTable(app,rows) :
+      '<div class="table-wrap"><table class="table ops-runs"><thead><tr><th>工况 / 任务</th>'+
       '<th>执行主机</th><th>状态</th><th>时刻 / 目标</th><th>任务详情</th><th>操作</th></tr></thead>'+
-      sections.join('')+'</table></div>';
+      '<tbody>'+rows.map(job=>jobRow(app,state,job,batches.get(job.batch))).join('')+'</tbody></table></div>';
+    const rest=active ? jobs.filter(j=>!running(j)) : [];
+    return (action ? '<div class="ops-batch-action">'+action+'</div>' : '')+
+      table(rest.length ? jobs.filter(running) : jobs)+
+      (rest.length ? '<details class="ops-run-rest"'+(runView(state).folds.get('rest:'+key)?' open':'')+'>'+
+        '<summary><span>同批其他任务</span> · '+rest.length+'</summary>'+table(rest)+'</details>' : '');
+  }
+
+  function buildPageNumbers(cur, total) {
+    if (total <= 7) return Array.from({length:total}, (_,i)=>i+1);
+    const set = new Set([1, total, cur, Math.max(1, cur-1), Math.min(total, cur+1)]);
+    const sorted = [...set].sort((a,b)=>a-b);
+    const out = [];
+    for (let i=0; i<sorted.length; i++) {
+      if (i && sorted[i] - sorted[i-1] > 1) out.push('…');
+      out.push(sorted[i]);
+    }
+    return out;
   }
 
   function liveJobs(app,state,batches,empty) {
-    const current = state.jobs.filter(job=>job.status!=='已清理');
-    const cleaned = state.jobs.filter(job=>job.status==='已清理');
-    const history = cleaned.length ? '<details class="ops-history"'+(state.showHistory?' open':'')+'>'+
-      '<summary>已清理记录（'+cleaned.length+'）</summary>'+liveJobTable(app,state,batches,cleaned)+'</details>' : '';
-    return (current.length ? liveJobTable(app,state,batches,current) : empty)+history;
+    const view = runView(state);
+    const groups = runGroups(state);
+    const choices = {
+      running: groups.filter(g=>g.kind!=='clean' && g.active),
+      station: groups.filter(g=>g.kind==='station'),
+      era: groups.filter(g=>g.kind==='era'),
+      all: groups.filter(g=>g.kind!=='clean'),
+      clean: groups.filter(g=>g.kind==='clean'),
+    };
+    const list = choices[view.filter];
+    const isRunningTab = view.filter === 'running';
+    const pageCount = isRunningTab ? 1 : Math.max(1, Math.ceil(list.length / runPageSize));
+    const curPage = isRunningTab ? 1 : Math.min(pageCount, Math.max(1, Number(view.pages[view.filter]) || 1));
+    if (!isRunningTab) view.pages[view.filter] = curPage;
+    const start = isRunningTab ? 0 : (curPage - 1) * runPageSize;
+    const page = isRunningTab ? list : list.slice(start, start + runPageSize);
+    view.page = page;
+    const filters = Object.entries(runFilters)
+      .map(([key,title])=>'<button type="button" class="btn quiet" data-runs-filter="'+key+
+        '" aria-pressed="'+(key===view.filter)+'"><span>'+title+'</span><b>'+choices[key].length+'</b></button>').join('');
+    const sections = page.map((group,index)=>{
+      const {key,kind,jobs,active,submitted}=group;
+      const first=jobs[0];
+      const counts=new Map();
+      for(const job of jobs) counts.set(job.status,(counts.get(job.status)||0)+1);
+      const badges=[...counts].map(([label,count])=>'<span class="ops-run-count"><span>'+app.escape(label)+
+        '</span> <b>'+count+'</b></span>').join('');
+      const source=kind==='era'?'本机 MATLAB 队列':(hostFor(state,first.host)?.name || first.host);
+      const names=[...new Set(jobs.map(job=>displayName(job.name)))];
+      // Collapsed by default; strictly preserve user's manual expand/collapse state across switches & polls.
+      const open = view.folds.get(key) === true;
+      return '<details class="ops-group'+(active?' is-running':'')+'" data-runs-group="'+index+'"'+(open?' open':'')+'>'+
+        '<summary><span class="ops-run-title"><strong>'+app.escape(names[0])+'</strong>'+
+        (names.length>1 ? '<b> +'+(names.length-1)+'</b>' : '')+'</span>'+
+        '<span class="ops-run-meta"><span>'+app.escape(source)+'</span><time>'+app.escape(submitted)+'</time>'+
+        '<span>'+jobs.length+' 项</span></span><span class="ops-run-badges">'+badges+'</span></summary>'+
+        '<div class="ops-group-body">'+(open?runTable(app,state,batches,group):'')+'</div></details>';
+    }).join('');
+    const end = start + page.length;
+    const rangeText = !list.length ? '' : isRunningTab
+      ? '共 '+list.length+' 组进行中'
+      : (start+1)+'–'+end+' / '+list.length;
+    const pager = !isRunningTab && pageCount > 1
+      ? '<nav class="ops-pager row between" aria-label="任务分页"><span class="muted">第 '+curPage+' / '+pageCount+' 页 · 共 '+list.length+' 组</span><div class="row">'+
+        '<button type="button" class="btn" data-runs-page="1"'+(curPage===1?' disabled':'')+'>首页</button>'+
+        '<button type="button" class="btn" data-runs-page="'+(curPage-1)+'"'+(curPage===1?' disabled':'')+'>上一页</button>'+
+        buildPageNumbers(curPage, pageCount).map(item => item === '…'
+          ? '<span class="muted ops-pager-gap">…</span>'
+          : '<button type="button" class="btn quiet" data-runs-page="'+item+'" aria-pressed="'+(item===curPage)+'"'+(item===curPage?' aria-current="page"':'')+'>'+item+'</button>'
+        ).join('')+
+        '<button type="button" class="btn" data-runs-page="'+(curPage+1)+'"'+(curPage===pageCount?' disabled':'')+'>下一页</button>'+
+        '<button type="button" class="btn" data-runs-page="'+pageCount+'"'+(curPage===pageCount?' disabled':'')+'>末页</button>'+
+        '</div></nav>'
+      : '';
+    const emptyText = !groups.length ? empty
+      : isRunningTab ? '<p class="empty muted">当前没有正在计算或排队的任务。</p>'
+      : '<p class="empty muted">该分类下暂无任务记录。</p>';
+    return '<div class="ops-run-nav"><div class="row">'+filters+'</div>'+
+      (rangeText ? '<div class="row"><span class="muted ops-range">'+rangeText+'</span></div>' : '')+'</div>'+
+      (sections || emptyText)+pager;
+  }
+
+  function bindRunGroups(app,state,root) {
+    const view=runView(state);
+    const panel=root.querySelector('.ops-run-panel');
+    function navigate(pageNum,filter) {
+      view.filter=filter;
+      if (filter !== 'running' && Number.isFinite(pageNum)) view.pages[filter]=pageNum;
+      const top=panel.getBoundingClientRect().top;
+      app.render();
+      if (top<0) root.querySelector('.ops-run-panel')?.scrollIntoView({block:'start'});
+    }
+    root.querySelectorAll('[data-runs-filter]').forEach(btn=>{
+      btn.onclick=()=>navigate(view.pages[btn.dataset.runsFilter] || 1, btn.dataset.runsFilter);
+    });
+    root.querySelectorAll('[data-runs-page]').forEach(btn=>{
+      btn.onclick=()=>navigate(Number(btn.dataset.runsPage),view.filter);
+    });
+    root.querySelectorAll('[data-runs-group]').forEach(details=>{
+      const group=view.page[Number(details.dataset.runsGroup)];
+      const body=details.querySelector('.ops-group-body');
+      let lastOpen=details.open;
+      function restoreScroll() {
+        const rest=body.querySelector('.ops-run-rest');
+        if (rest) rest.ontoggle=()=>{
+          if (rest.isConnected) view.folds.set('rest:'+group.key,rest.open);
+        };
+        body.querySelectorAll('.table-wrap').forEach((box,i)=>{
+          const key=(i?'rest:':'')+group.key;
+          const pos=view.positions.get(key);
+          if (pos) { box.scrollTop=pos.top; box.scrollLeft=pos.left; }
+          box.onscroll=()=>{
+            if (box.isConnected && details.open && (!i || rest.open))
+              view.positions.set(key,{top:box.scrollTop,left:box.scrollLeft});
+          };
+        });
+      }
+      if (lastOpen) restoreScroll();
+      details.ontoggle=()=>{
+        if (!details.isConnected || lastOpen===details.open) return;
+        lastOpen=details.open;
+        view.folds.set(group.key,lastOpen);
+        if (!lastOpen) return;
+        if (!body.firstElementChild) {
+          body.innerHTML=runTable(app,state,new Map(state.batches.map(b=>[b.id,b])),group);
+          bindRunActions(app,state,body);
+        }
+        restoreScroll();
+      };
+    });
   }
 
   function commandSummary(app,state,targets) {
@@ -1080,7 +1299,303 @@
   }
 
   const storagePageSize=60;
+  const storageRankPageSize=10;
+  const storageThresholdKey='research.storage.thresholds.v1';
+  const defaultStorageThresholds={warnFreeGb:80,critFreeGb:30,warnPct:80,critPct:90};
   const numericLabels=new Intl.Collator('zh-CN',{numeric:true});
+  function formatBytes(bytes) {
+    const n=Number(bytes);
+    if (!Number.isFinite(n) || n<=0) return '0 B';
+    const units=['B','KiB','MiB','GiB','TiB'];
+    let value=n, idx=0;
+    while (value>=1024 && idx<units.length-1) { value/=1024; idx++; }
+    return (idx===0 ? String(Math.round(value)) : value>=100 ? value.toFixed(1) : value>=10 ? value.toFixed(1) : value.toFixed(2))+' '+units[idx];
+  }
+  function clampThreshold(value, fallback, min, max) {
+    const n=Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(n*10)/10));
+  }
+  function loadStorageThresholds() {
+    try {
+      const raw=window.localStorage?.getItem(storageThresholdKey);
+      if (!raw) return {...defaultStorageThresholds};
+      const parsed=JSON.parse(raw);
+      return {
+        warnFreeGb: clampThreshold(parsed.warnFreeGb, defaultStorageThresholds.warnFreeGb, 1, 10000),
+        critFreeGb: clampThreshold(parsed.critFreeGb, defaultStorageThresholds.critFreeGb, 0, 10000),
+        warnPct: clampThreshold(parsed.warnPct, defaultStorageThresholds.warnPct, 10, 99),
+        critPct: clampThreshold(parsed.critPct, defaultStorageThresholds.critPct, 10, 100),
+      };
+    } catch {
+      return {...defaultStorageThresholds};
+    }
+  }
+  function saveStorageThresholds(value) {
+    try { window.localStorage?.setItem(storageThresholdKey, JSON.stringify(value)); } catch {}
+  }
+  function storageMonitorState(app) {
+    if (!app.state.storageMonitor) {
+      app.state.storageMonitor = {
+        data: null, loading: false, error: '', pollTimer: null, lastFetched: 0,
+        thresholds: loadStorageThresholds(), settingsOpen: false,
+        hostFilter: 'all', sortBy: 'total', page: 1,
+      };
+    }
+    return app.state.storageMonitor;
+  }
+  function evaluateDiskAlert(disk, thresholds) {
+    if (disk.total == null || disk.free == null) {
+      return {level: 'muted', label: disk.online ? '等待读取' : '离线无缓存', reasons: []};
+    }
+    const freeGb = disk.free / (1024 ** 3);
+    const pct = Number(disk.usedPct ?? (disk.total ? disk.used / disk.total * 100 : 0));
+    const critReasons = [];
+    if (freeGb <= thresholds.critFreeGb) critReasons.push('剩余 '+freeGb.toFixed(1)+' GiB ≤ 告急线 '+thresholds.critFreeGb+' GiB');
+    if (pct >= thresholds.critPct) critReasons.push('占用 '+pct.toFixed(1)+'% ≥ 告急线 '+thresholds.critPct+'%');
+    if (critReasons.length) return {level: 'danger', label: '空间告急', reasons: critReasons};
+    const warnReasons = [];
+    if (freeGb <= thresholds.warnFreeGb) warnReasons.push('剩余 '+freeGb.toFixed(1)+' GiB ≤ 预警线 '+thresholds.warnFreeGb+' GiB');
+    if (pct >= thresholds.warnPct) warnReasons.push('占用 '+pct.toFixed(1)+'% ≥ 预警线 '+thresholds.warnPct+'%');
+    if (warnReasons.length) return {level: 'warning', label: '空间预警', reasons: warnReasons};
+    return {level: 'ok', label: '空间充足', reasons: []};
+  }
+  function fetchStorageStats(app, force=false) {
+    if (!live || typeof fetch !== 'function') return;
+    const state = init(app);
+    const mon = storageMonitorState(app);
+    if (mon.pollTimer) { clearTimeout(mon.pollTimer); mon.pollTimer = null; }
+    if (mon.loading && !force) return;
+    mon.loading = true;
+    mon.error = '';
+    if (force && app.route === 'storage') app.render();
+    const usePost = force && Boolean(state.token);
+    const req = usePost
+      ? fetch('/api/storage-stats', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-Platform-Token': state.token},
+          body: JSON.stringify({force: true}),
+        })
+      : fetch('/api/storage-stats', {cache: 'no-store'});
+    req.then(r => { if (!r.ok) throw Error('HTTP '+r.status); return r.json(); })
+      .then(data => {
+        mon.data = data;
+        mon.lastFetched = Date.now();
+        mon.error = '';
+        mon.loading = false;
+        if (app.route === 'storage') app.render();
+        if (data.scanning && app.route === 'storage') {
+          mon.pollTimer = setTimeout(() => {
+            mon.pollTimer = null;
+            if (app.route === 'storage') fetchStorageStats(app, false);
+          }, 1500);
+        }
+      })
+      .catch(() => {
+        mon.loading = false;
+        mon.error = '读取磁盘空间统计失败，请确认本机服务运行正常。';
+        if (app.route === 'storage') app.render();
+      });
+  }
+  function storageMonitorSection(app, state) {
+    if (!live) return '';
+    const mon = storageMonitorState(app);
+    const data = mon.data;
+    const t = mon.thresholds;
+    const scanning = Boolean(data?.scanning);
+    const statusText = mon.loading && !data ? '正在获取磁盘空间与占用统计…'
+      : scanning ? '正在统计各工况占用（'+(data.scanned ?? 0)+' / '+(data.totalScan || '?')+'）…'
+      : data?.updatedAt ? '上次统计 '+data.updatedAt : '就绪';
+    const settingsPanel = mon.settingsOpen ?
+      '<div class="ops-disk-settings"><div class="ops-disk-settings-grid">'+
+      '<label class="field"><span>预警剩余低于（GiB）</span><input type="number" min="1" max="10000" step="5" data-storage-threshold="warnFreeGb" value="'+t.warnFreeGb+'"></label>'+
+      '<label class="field"><span>告急剩余低于（GiB）</span><input type="number" min="0" max="10000" step="5" data-storage-threshold="critFreeGb" value="'+t.critFreeGb+'"></label>'+
+      '<label class="field"><span>预警占用高于（%）</span><input type="number" min="10" max="99" step="1" data-storage-threshold="warnPct" value="'+t.warnPct+'"></label>'+
+      '<label class="field"><span>告急占用高于（%）</span><input type="number" min="10" max="100" step="1" data-storage-threshold="critPct" value="'+t.critPct+'"></label>'+
+      '</div><div class="row between ops-small muted"><span>任一条件达到即触发对应级别预警，设置自动保存在当前浏览器。</span>'+
+      '<button type="button" class="btn" data-storage-threshold-reset>恢复默认</button></div></div>' : '';
+
+    let alertsHtml = '';
+    let cardsHtml = '';
+    if (mon.error) {
+      alertsHtml = '<p class="callout warning">'+app.escape(mon.error)+'</p>';
+    }
+    if (data && Array.isArray(data.disks)) {
+      const triggered = [];
+      cardsHtml = '<div class="ops-disk-grid">'+data.disks.map(disk => {
+        const verdict = evaluateDiskAlert(disk, t);
+        if (verdict.level === 'danger' || verdict.level === 'warning') {
+          triggered.push({disk, verdict});
+        }
+        const pct = disk.usedPct != null ? Math.min(100, Math.max(0, Number(disk.usedPct))) : 0;
+        const badgeClass = verdict.level === 'danger' ? 'danger' : verdict.level === 'warning' ? 'warning' : verdict.level === 'ok' ? 'success' : '';
+        const bd = disk.kind === 'local'
+          ? '本机仓库 '+formatBytes(disk.breakdown?.warehouseBytes ?? disk.managedBytes)+
+            ' · 后处理 '+formatBytes(disk.breakdown?.postBytes ?? 0)+
+            ' · 平台数据 '+formatBytes(disk.breakdown?.dataBytes ?? 0)
+          : '平台受管工程 '+formatBytes(disk.managedBytes)+'（BIN '+formatBytes(disk.managedBinBytes)+
+            ' · PLT '+formatBytes(disk.managedPltBytes)+' · '+(disk.managedCount ?? 0)+' 项）';
+        return '<article class="ops-disk-card is-'+verdict.level+'">'+
+          '<div class="row between"><strong>'+app.escape(disk.name)+'</strong>'+
+          '<div class="row">'+tag(app, verdict.label, badgeClass)+(disk.stale ? tag(app, '离线缓存', 'warning') : '')+'</div></div>'+
+          '<div class="ops-disk-bar" aria-hidden="true"><span class="ops-disk-fill is-'+verdict.level+'" style="width:'+pct+'%"></span></div>'+
+          (disk.total != null
+            ? '<div class="ops-disk-nums"><strong>剩余 '+formatBytes(disk.free)+'</strong>'+
+              '<span class="muted">已用 '+formatBytes(disk.used)+' / '+formatBytes(disk.total)+'（'+pct.toFixed(1)+'%）</span></div>'
+            : '<div class="ops-disk-nums"><span class="muted">暂无容量数据</span></div>')+
+          '<p class="muted ops-small ops-disk-meta" data-i18n-keep>'+app.escape(disk.location || '')+'</p>'+
+          '<p class="muted ops-small">'+app.escape(bd)+'</p>'+
+          (verdict.reasons.length ? '<p class="ops-small ops-disk-reason is-'+verdict.level+'">'+app.escape(verdict.reasons.join('；'))+'</p>' : '')+
+          '</article>';
+      }).join('')+'</div>';
+      if (triggered.length) {
+        const hasDanger = triggered.some(x => x.verdict.level === 'danger');
+        alertsHtml += '<div class="callout '+(hasDanger ? 'danger' : 'warning')+'" role="alert"><strong>'+
+          (hasDanger ? '磁盘空间告急：' : '磁盘空间预警：')+'</strong>'+
+          triggered.map(x => app.escape(x.disk.name)+'（'+app.escape(x.verdict.reasons.join('，'))+'）').join('；')+
+          '</div>';
+      }
+    } else if (!mon.error) {
+      cardsHtml = '<p class="muted ops-small">正在读取本机与工位磁盘空间…</p>';
+    }
+
+    const diskPanel = '<section class="panel ops-disk-panel"><div class="panel-head ops-head"><div><h2>磁盘空间与预警</h2>'+
+      '<p class="muted ops-small">'+app.escape(statusText)+'</p></div><div class="row">'+
+      '<button type="button" class="btn" data-storage-settings-toggle aria-pressed="'+mon.settingsOpen+'">预警设置</button>'+
+      '<button type="button" class="btn" data-storage-refresh'+(scanning ? ' disabled' : '')+'>'+(scanning ? '扫描中…' : '刷新统计')+'</button>'+
+      '</div></div>'+settingsPanel+alertsHtml+cardsHtml+'</section>';
+
+    // Ranking panel
+    let rankPanel = '';
+    if (data) {
+      const allCases = data.cases || [];
+      const hostChoices = [
+        {id: 'all', label: '全部位置', count: allCases.length},
+        ...(data.disks || []).map(d => ({
+          id: d.id, label: d.name,
+          count: allCases.filter(c => c.host === d.id).length,
+        })),
+      ];
+      const filtered = mon.hostFilter === 'all' ? allCases.slice() : allCases.filter(c => c.host === mon.hostFilter);
+      const sortFns = {
+        total: (a, b) => b.totalBytes - a.totalBytes || b.binBytes - a.binBytes,
+        bin: (a, b) => b.binBytes - a.binBytes || b.totalBytes - a.totalBytes,
+        plt: (a, b) => b.pltBytes - a.pltBytes || b.totalBytes - a.totalBytes,
+        files: (a, b) => b.fileCount - a.fileCount || b.totalBytes - a.totalBytes,
+      };
+      filtered.sort(sortFns[mon.sortBy] || sortFns.total);
+      const sumTotal = filtered.reduce((s, c) => s + c.totalBytes, 0);
+      const sumBin = filtered.reduce((s, c) => s + c.binBytes, 0);
+      const sumPlt = filtered.reduce((s, c) => s + c.pltBytes, 0);
+      const maxBytes = filtered.length ? Math.max(1, filtered[0].totalBytes) : 1;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / storageRankPageSize));
+      const page = Math.min(totalPages, Math.max(1, mon.page || 1));
+      mon.page = page;
+      const slice = filtered.slice((page - 1) * storageRankPageSize, page * storageRankPageSize);
+
+      const filterBtns = hostChoices.map(opt =>
+        '<button type="button" class="btn" data-storage-host="'+app.escape(opt.id)+'" aria-pressed="'+(mon.hostFilter===opt.id)+'">'+
+        app.escape(opt.label)+'（'+opt.count+'）</button>'
+      ).join('');
+      const sortSelect = '<label class="ops-rank-sort"><span class="muted ops-small">排序</span><select data-storage-sort>'+
+        [['total','按总占用降序'],['bin','按 BIN 占用降序'],['plt','按 PLT 占用降序'],['files','按文件数降序']]
+          .map(([k, lbl]) => '<option value="'+k+'"'+(mon.sortBy===k?' selected':'')+'>'+lbl+'</option>').join('')+
+        '</select></label>';
+
+      const rowsHtml = slice.map((c, idx) => {
+        const rank = (page - 1) * storageRankPageSize + idx + 1;
+        const barPct = Math.max(2, Math.round(c.totalBytes / maxBytes * 100));
+        const href = c.kind === 'era'
+          ? '#archive?era='+encodeURIComponent(c.id)
+          : '#'+jobHref('archive', {name: c.name, event: c.event, id: c.id, speed: c.speed || null});
+        const subParts = [
+          c.speed ? (c.kind === 'era' ? c.speed : 'Uᵣ = '+c.speed) : (c.stages ? c.stages+' 段连续' : ''),
+          c.execution ? '第 '+c.execution+' 次' : '',
+          c.fileCount ? c.fileCount+' 文件' : '',
+        ].filter(Boolean).join(' · ');
+        const statusCls = c.status === '计算中' ? 'info' : c.status === '计算异常' ? 'danger' : '';
+        return '<tr><td class="mono muted">'+rank+'</td>'+
+          '<td class="ops-object"><a href="'+href+'"><strong>'+app.escape(displayName(c.name))+'</strong></a>'+
+          (subParts ? '<small class="muted ops-cell-note">'+app.escape(subParts)+'</small>' : '')+'</td>'+
+          '<td>'+app.escape(c.hostName)+' '+tag(app, c.status, statusCls)+'</td>'+
+          '<td class="mono ops-rank-size"><strong>'+formatBytes(c.totalBytes)+'</strong>'+
+          '<span class="ops-mini-bar" aria-hidden="true"><i style="width:'+barPct+'%"></i></span></td>'+
+          '<td class="mono">'+formatBytes(c.binBytes)+(c.binCount ? '<small class="muted ops-cell-note">'+c.binCount+' 个</small>' : '')+'</td>'+
+          '<td class="mono">'+formatBytes(c.pltBytes)+(c.pltCount ? '<small class="muted ops-cell-note">'+c.pltCount+' 个</small>' : '')+'</td>'+
+          '<td class="mono">'+formatBytes(c.otherBytes)+'</td></tr>';
+      }).join('');
+
+      let pagerHtml = '';
+      if (totalPages > 1) {
+        const nums = buildPageNumbers(page, totalPages).map(item =>
+          item === '…'
+            ? '<span class="muted ops-pager-gap">…</span>'
+            : '<button type="button" class="btn" data-storage-page="'+item+'" aria-pressed="'+(item===page)+'">'+item+'</button>'
+        ).join('');
+        pagerHtml = '<div class="row between ops-pager"><span class="muted">第 '+page+' / '+totalPages+' 页 · 共 '+filtered.length+' 项</span>'+
+          '<div class="row"><button type="button" class="btn" data-storage-page="1"'+(page===1?' disabled':'')+'>首页</button>'+
+          '<button type="button" class="btn" data-storage-page="'+(page-1)+'"'+(page===1?' disabled':'')+'>上一页</button>'+nums+
+          '<button type="button" class="btn" data-storage-page="'+(page+1)+'"'+(page===totalPages?' disabled':'')+'>下一页</button>'+
+          '<button type="button" class="btn" data-storage-page="'+totalPages+'"'+(page===totalPages?' disabled':'')+'>末页</button></div></div>';
+      }
+
+      rankPanel = '<section class="panel ops-rank-panel"><div class="panel-head ops-head"><div><h2>各工况磁盘占用排行</h2>'+
+        '<p class="muted ops-small">当前筛选 '+filtered.length+' 项 · 合计 '+formatBytes(sumTotal)+
+        '（BIN '+formatBytes(sumBin)+' · PLT '+formatBytes(sumPlt)+'）</p></div>'+sortSelect+'</div>'+
+        '<div class="row ops-run-filters" role="group" aria-label="按位置筛选占用排行">'+filterBtns+'</div>'+
+        (slice.length
+          ? '<div class="table-wrap"><table class="table ops-rank-table"><thead><tr><th>#</th><th>工况 / 记录</th><th>位置与状态</th><th>总占用</th><th>BIN 占用</th><th>PLT 占用</th><th>其他文件</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+pagerHtml
+          : '<p class="empty muted">'+(scanning ? '正在统计中，请稍候…' : '当前位置暂无已统计的工况目录。')+'</p>')+
+        '</section>';
+    }
+    return diskPanel + rankPanel;
+  }
+  function bindStorageMonitor(app, state, root) {
+    if (!live) return;
+    const mon = storageMonitorState(app);
+    const hasPanel = Boolean(root.querySelector('.ops-disk-panel'));
+    if (!hasPanel) {
+      if (mon.pollTimer) { clearTimeout(mon.pollTimer); mon.pollTimer = null; }
+      return;
+    }
+    if (!mon.data && !mon.loading) {
+      fetchStorageStats(app, false);
+    } else if (Date.now() - mon.lastFetched > 45000 && !mon.loading) {
+      fetchStorageStats(app, false);
+    } else if (mon.data?.scanning && !mon.pollTimer) {
+      mon.pollTimer = setTimeout(() => {
+        mon.pollTimer = null;
+        if (app.route === 'storage') fetchStorageStats(app, false);
+      }, 1500);
+    }
+    const refreshBtn = root.querySelector('[data-storage-refresh]');
+    if (refreshBtn) refreshBtn.onclick = () => fetchStorageStats(app, true);
+    const toggleBtn = root.querySelector('[data-storage-settings-toggle]');
+    if (toggleBtn) toggleBtn.onclick = () => { mon.settingsOpen = !mon.settingsOpen; app.render(); };
+    root.querySelectorAll('[data-storage-threshold]').forEach(input => {
+      input.onchange = () => {
+        const key = input.dataset.storageThreshold;
+        const isPct = key.endsWith('Pct');
+        mon.thresholds[key] = clampThreshold(input.value, defaultStorageThresholds[key], isPct ? 10 : 0, isPct ? 100 : 10000);
+        saveStorageThresholds(mon.thresholds);
+        app.render();
+      };
+    });
+    const resetBtn = root.querySelector('[data-storage-threshold-reset]');
+    if (resetBtn) resetBtn.onclick = () => {
+      mon.thresholds = {...defaultStorageThresholds};
+      saveStorageThresholds(mon.thresholds);
+      app.render();
+    };
+    root.querySelectorAll('[data-storage-host]').forEach(btn => {
+      btn.onclick = () => { mon.hostFilter = btn.dataset.storageHost; mon.page = 1; app.render(); };
+    });
+    const sortSel = root.querySelector('[data-storage-sort]');
+    if (sortSel) sortSel.onchange = () => { mon.sortBy = sortSel.value; mon.page = 1; app.render(); };
+    root.querySelectorAll('[data-storage-page]').forEach(btn => {
+      btn.onclick = () => { mon.page = Number(btn.dataset.storagePage) || 1; app.render(); };
+    });
+  }
   function storageRoute(path,extra={}) {
     const params=new URLSearchParams();
     if (path.length) params.set('path',JSON.stringify(path));
@@ -1171,8 +1686,9 @@
       notice+'<nav class="ops-storage-crumbs" aria-label="仓库路径"><ol>'+crumbs+
       (selected?'<li aria-current="page">'+app.escape(jobLabel(selected.job))+'</li>':'')+'</ol></nav>';
     if (selected) return base+storageDetail(app,state,selected);
-    const eraStorage=path.length?'':window.PlatformEra?.listing(app,state.era,true)||'';
-    if (!records.length) return base+eraStorage+'<section class="panel"><p class="empty">'+
+    const diskMonitor=path.length?'':storageMonitorSection(app,state);
+    const eraStorage=path.length?'':window.PlatformEra?.listing(app,state.era)||'';
+    if (!records.length) return base+diskMonitor+eraStorage+'<section class="panel"><p class="empty">'+
       (state.token?'暂无已完成的计算点。':'正在读取仓库…')+'</p></section>';
     const children=storageChildren(records,path.length);
     const title=path.at(-1) || '分类目录';
@@ -1183,7 +1699,7 @@
         '<section class="ops-storage-project"><div class="row between"><h3><a href="#'+storageRoute([label])+'">'+
         app.escape(label)+'</a></h3><small class="muted">'+items.length+' 份记录 · '+storageSummary(items)+'</small></div>'+
         storageFolders(app,[label],storageChildren(items,1))+'</section>').join('');
-      return base+eraStorage+section+directories+'</section>';
+      return base+diskMonitor+eraStorage+section+directories+'</section>';
     }
     if (children.length) return base+section+storageFolders(app,path,children)+'</section>';
     records.sort((a,b)=>Number(a.job.speed)-Number(b.job.speed) ||
@@ -1239,8 +1755,7 @@
     const jobs = live ? liveJobs(app,state,batches,empty) : state.jobs.map(job=>jobRow(app,state,job,batches.get(job.batch))).join('');
     return heading('计算调度','查看两台主机资源、运行进度和待算任务。',link('submit','提交工况',true))+
       notice+alertBar+'<div class="grid cols-2 ops-hosts">'+hosts+'</div>'+
-      (live?window.PlatformEra?.listing(app,state.era,false)||'':'')+
-      '<section class="panel"><div class="panel-head ops-head"><h2>运行任务与待算池</h2>'+link('logs','查看日志')+'</div>'+
+      '<section class="panel ops-run-panel"><div class="panel-head ops-head"><h2>运行任务与待算池</h2>'+link('logs','查看日志')+'</div>'+
       (live ? jobs : jobs ? '<div class="table-wrap"><table class="table"><thead><tr><th>工况 / 任务</th><th>执行主机</th><th>状态</th>'+
       '<th>操作</th></tr></thead><tbody>'+jobs+'</tbody></table></div>'
       : empty)+'</section>';
@@ -1339,6 +1854,22 @@
     addEvent(app,{kind:'计算异常',name:job.name,host:host.name,speed:job.speed,text:'模拟求解器异常退出，等待查阅日志。'});
     fillSlots(app,host);
   }
+  function parseUtcDate(text) {
+    if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+    const [y, m, d] = text.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  }
+  function calendarSpan(startDate, endDate) {
+    const s = parseUtcDate(startDate);
+    const e = parseUtcDate(endDate);
+    if (s == null || e == null || startDate === endDate) {
+      return {sameDay:true, days:1, label:'当日完成'};
+    }
+    const days = Math.max(1, Math.round((e - s) / 86400000) + 1);
+    const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+    const range = sameYear ? startDate.slice(5) + ' → ' + endDate.slice(5) : startDate + ' → ' + endDate;
+    return {sameDay:false, days, label:range + ' · 跨 ' + days + ' 天'};
+  }
   function calendarRecords(state) {
     if (!live) return state.events.filter(e=>!e.sample && ['登记','计算完成'].includes(e.kind));
     // A submission or completion disappears with its last valid point. The log
@@ -1355,7 +1886,8 @@
       const key = [date,job.batch,kind].join('/');
       if (!groups.has(key)) groups.set(key,{date,kind,name:job.name,batch:batches.get(job.batch),
         host:hostFor(state,job.host)?.name || job.host,points:[]});
-      groups.get(key).points.push({job,time});
+      const [subDate='', subTime=''] = (job.submitted || '').split(' ');
+      groups.get(key).points.push({job,time,submittedDate:subDate,submittedTime:subTime});
     }
     for (const job of state.jobs) {
       if (job.historical || ['撤销中','已撤销','清理中','已清理'].includes(job.status)) continue;
@@ -1380,26 +1912,48 @@
     for (const entry of entries) {
       entry.points.sort((a,b)=>a.time.localeCompare(b.time) || Number(a.job.speed)-Number(b.job.speed));
     }
-    entries.sort((a,b)=>a.points[0].time.localeCompare(b.points[0].time));
-    const rows = entries.map(({kind,name,batch,host,points})=>{
-      const submitted = kind==='登记';
+    const submittedList = entries.filter(e=>e.kind==='登记')
+      .sort((a,b)=>a.points[0].time.localeCompare(b.points[0].time));
+    const finishedList = entries.filter(e=>e.kind==='计算完成')
+      .sort((a,b)=>a.points[0].time.localeCompare(b.points[0].time));
+    const renderCards = (list, isSubmitted) => list.map(({date,name,batch,host,points})=>{
       const first=points[0], last=points.at(-1);
-      const early=submitted ? 0 : points.filter(p=>p.job.early).length;
-      const caption=submitted?'提交':early===points.length?'提前结束':'计算完成';
-      const clock=first.time+(submitted || first.time===last.time?'':' – '+last.time);
-      const info=submitted?[batch?.tag,batch?.reason,host]:[host];
+      const early=isSubmitted ? 0 : points.filter(p=>p.job.early).length;
+      const clock=first.time+(isSubmitted || first.time===last.time?'':' – '+last.time);
+      const meta=isSubmitted ? [clock, host, batch?.tag, batch?.reason] : [clock, host];
       const items=points.map(({job,time})=>
         '<a href="#'+jobHref('archive',job)+'">'+escape(jobLabel(job))+'</a>'+
-        (submitted || points.length===1?'':' · '+escape(time)+(job.early?' 提前结束':'')));
+        (isSubmitted || points.length===1?'':' · '+escape(time)+(job.early?' 提前结束':'')));
       const summary=points.length+' 个折合流速'+(early && early<points.length?' · 其中 '+early+' 个提前结束':'');
       const detail=points.length===1 ? items[0] :
-        '<details><summary>'+summary+'</summary>'+items.join(submitted?'、':'<br>')+'</details>';
-      return '<tr><td class="mono">'+escape(clock)+'</td><td>'+tag(app,caption)+'</td>'+
-        '<td class="ops-object">'+escape(displayName(name))+'<span class="muted ops-cell-note">'+escape(info.filter(Boolean).join(' · '))+
-        '</span></td><td class="ops-object">'+detail+'</td></tr>';
+        '<details class="ops-cal-points"><summary>'+summary+'</summary><div class="ops-cal-point-list">'+
+        items.join(isSubmitted?'、':'<br>')+'</div></details>';
+      let badges = '';
+      if (!isSubmitted) {
+        const startDates = points.map(p=>p.submittedDate).filter(Boolean).sort();
+        const span = calendarSpan(startDates[0] || date, date);
+        badges += '<span class="ops-cal-span '+(span.sameDay?'same-day':'multi-day')+'">'+escape(span.label)+'</span>';
+        if (early === points.length) badges += '<span class="pill warning">提前结束</span>';
+      }
+      return '<article class="ops-cal-card '+(isSubmitted?'is-register':'is-complete')+'">'+
+        '<div class="ops-cal-card-head"><strong class="ops-cal-title">'+escape(displayName(name))+'</strong>'+
+        (badges?'<div class="ops-cal-badges">'+badges+'</div>':'')+'</div>'+
+        '<div class="ops-cal-meta"><span class="mono">'+escape(meta[0])+'</span>'+
+        meta.slice(1).filter(Boolean).map(v=>'<span>'+escape(v)+'</span>').join('')+'</div>'+
+        '<div class="ops-cal-detail">'+detail+'</div></article>';
     }).join('');
-    return '<div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>记录</th><th>工况</th>'+
-      '<th>计算点</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    const parts = [];
+    if (submittedList.length) {
+      parts.push('<div class="ops-cal-section is-register"><div class="ops-cal-section-head">'+
+        '<span class="ops-mark register">提交</span><h3>当日提交的组</h3><b class="muted">'+submittedList.length+' 组</b></div>'+
+        '<div class="ops-cal-list">'+renderCards(submittedList, true)+'</div></div>');
+    }
+    if (finishedList.length) {
+      parts.push('<div class="ops-cal-section is-complete"><div class="ops-cal-section-head">'+
+        '<span class="ops-mark complete">结束</span><h3>当日结束的组</h3><b class="muted">'+finishedList.length+' 组</b></div>'+
+        '<div class="ops-cal-list">'+renderCards(finishedList, false)+'</div></div>');
+    }
+    return '<div class="ops-cal-sections">'+parts.join('')+'</div>';
   }
   function calendar(app) {
     const state = init(app);
@@ -1528,11 +2082,7 @@
     app.render();
     if (live && app.route==='calendar') refresh(app,true);
   }
-  function bind(app,page,root) {
-    if (!['submit','compute','calendar','logs','storage'].includes(page)) return;
-    const state=init(app);
-    if(live && page==='storage')root.querySelector('[data-archive-import]').onclick=()=>window.ResourceWorkbench.importArchive(app);
-    if (live && page==='compute') {
+  function bindRunActions(app,state,root) {
       root.querySelectorAll('[data-retry-id],[data-retry-host]').forEach(button=>
         button.onclick=()=>retrySave(app,button.dataset.retryId,button.dataset.retryHost));
       root.querySelectorAll('[data-merge-id]').forEach(button=>button.onclick=()=>{
@@ -1544,8 +2094,19 @@
       root.querySelectorAll('[data-command]').forEach(button=>button.onclick=()=>confirmCommand(app,button));
       root.querySelectorAll('[data-unavailable-id]').forEach(button=>
         button.onclick=()=>editUnavailable(app,button.dataset.unavailableId));
-      const history=root.querySelector('.ops-history');
-      if (history) history.ontoggle=()=>{ state.showHistory=history.open; };
+  }
+
+  function bind(app,page,root) {
+    if (!['submit','compute','calendar','logs','storage'].includes(page)) return;
+    const state=init(app);
+    if(live && page==='storage'){
+      const importBtn=root.querySelector('[data-archive-import]');
+      if(importBtn)importBtn.onclick=()=>window.ResourceWorkbench.importArchive(app);
+      bindStorageMonitor(app,state,root);
+    }
+    if (live && page==='compute') {
+      bindRunActions(app,state,root);
+      bindRunGroups(app,state,root);
     }
     root.querySelectorAll('[data-op-action]').forEach(button=>button.onclick=()=>onAction(app,button.dataset.opAction));
     if(page==='submit' && root.querySelector('[data-op-form]')) {
@@ -1709,6 +2270,6 @@
     '.ops-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.ops-weekday{font-size:12px;color:#527268;text-align:center}.ops-day,.ops-calendar-empty{min-width:0;min-height:78px;border-radius:6px;border:1px solid #dbe5dd;background:#f8faf7}.ops-day{display:flex;flex-direction:column;align-items:stretch;justify-content:start;gap:3px;text-align:left;padding:5px 7px;color:#254b43;font:inherit}.ops-day[aria-pressed="true"]{border-color:#478670;background:#e6f3e9;box-shadow:0 0 0 1px #478670 inset}.ops-calendar-empty{background:transparent;border-color:transparent}.ops-mark{padding:2px 4px;border-radius:3px;font-size:11px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.ops-mark.register{background:#e9efe0;color:#516538}.ops-mark.complete{background:#dcefe8;color:#245d50}.ops-calendar-legend{margin-top:10px}.ops-filter{min-width:150px}@media(max-width:540px){.ops-day,.ops-calendar-empty{min-height:45px}.ops-day .ops-mark{font-size:0;min-height:5px}}'
   ].join('\n');
   document.head.append(styles);
-  window.ResearchOperations = {retrySave,executionPicker,executionLabels,poolLabel,buildPicker,bindMeshes,canReplace,expandSpeeds,speedPreview,speedHelp,submit,compute,calendar,logs,bind,summary,addEvent,lookup,live,watch,refresh,isArchivedJob,isArchiveVisible,confirmCommand,editUnavailable,confirmArchiveDelete,betaFor,runSettings,classificationPath};
+  window.ResearchOperations = {retrySave,executionPicker,executionLabels,poolLabel,buildPicker,bindMeshes,canReplace,expandRange,expandSpeeds,speedPreview,speedHelp,formatBytes,evaluateDiskAlert,submit,compute,calendar,logs,bind,summary,addEvent,lookup,live,watch,refresh,isArchivedJob,isArchiveVisible,confirmCommand,editUnavailable,confirmArchiveDelete,betaFor,runSettings,classificationPath};
   if (live) window.ResearchOperations.storage=storage;
 })();

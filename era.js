@@ -8,17 +8,19 @@
     if(!response.ok)throw Error(result.error||'本机 MATLAB 服务不可用');
     return result;
   }
-  function listing(app,jobs=[],storage){
-    if(!jobs.length)return '';
+  function queueTable(app,jobs){
     const esc=app.escape;
     const rows=jobs.map(j=>'<tr><td><a href="#archive?era='+j.id+'">'+esc(j.name)+'</a>'+
       '<small class="muted ops-cell-note"><span data-i18n-keep>'+esc(j.programName)+'</span> · '+esc(j.submitted)+esc(window.ResearchOperations.poolLabel(j))+'</small></td>'+
       '<td><span class="era-node" data-status="'+esc(j.status)+'">'+esc(j.status)+'</span></td>'+
       '<td><a class="btn" href="#archive?era='+j.id+'">查看归置</a></td></tr>').join('');
-    const title='ERA/ROM-LSA · '+(storage?'本机结果':'本机 MATLAB 队列')+'　'+jobs.length+' 项';
-    return '<section class="panel"><details '+(storage?'':'open')+'><summary>'+title+'</summary>'+
-      '<div class="table-wrap"><table class="table"><thead><tr><th>工况</th><th>状态</th><th>操作</th></tr></thead><tbody>'+
-      rows+'</tbody></table></div></details></section>';
+    return '<div class="table-wrap"><table class="table"><thead><tr><th>工况</th><th>状态</th><th>操作</th></tr></thead><tbody>'+
+      rows+'</tbody></table></div>';
+  }
+  function listing(app,jobs=[]){
+    if(!jobs.length)return '';
+    return '<section class="panel"><details><summary>ERA/ROM-LSA · 本机结果　'+jobs.length+' 项</summary>'+
+      queueTable(app,jobs)+'</details></section>';
   }
   async function submission(ctx,p,bindEvent){
     const {root,token,app,resources}=ctx,esc=app.escape,program={id:p.id,version:p.version};
@@ -59,10 +61,39 @@
      '<button type="submit" class="btn primary" '+(!matlab||!hasInput?'disabled':'')+'>提交至本机 MATLAB</button></div></form>';
     const form=root.querySelector('form'),inputs=form.elements;
     bindEvent(inputs.event,app,resources,p.id);
+    const savedEra=!replace?app.state.eraDrafts?.[p.id]:null;
+    if(savedEra){
+      if(savedEra.source && [...inputs.source.options].some(o=>o.value===savedEra.source))inputs.source.value=savedEra.source;
+      for(const [k,val] of Object.entries(savedEra.values||{})){
+        const inp=form.querySelector('[data-era-field="'+k+'"]');
+        if(inp)inp.value=val;
+      }
+      const boundEls=[...form.querySelectorAll('[data-bound]')];
+      if(Array.isArray(savedEra.bounds) && savedEra.bounds.length===4)boundEls.forEach((el,i)=>{if(savedEra.bounds[i]!=='')el.value=savedEra.bounds[i];});
+      const modeEl=form.querySelector('[data-execution-mode]');
+      if(modeEl && savedEra.executionMode)modeEl.value=savedEra.executionMode;
+      if(savedEra.tag)inputs.tag.value=savedEra.tag;
+      if(savedEra.reason!==undefined)inputs.reason.value=savedEra.reason;
+      const det=form.querySelector('details');
+      if(det)det.open=!!savedEra.advancedOpen;
+    }
+    const saveEraDraft=()=>{
+      if(replace || !form.isConnected)return;
+      (app.state.eraDrafts ||= {})[p.id]={
+        source:inputs.source.value,
+        values:Object.fromEntries([...form.querySelectorAll('[data-era-field]')].map(i=>[i.dataset.eraField,i.value])),
+        bounds:[...form.querySelectorAll('[data-bound]')].map(i=>i.value),
+        executionMode:form.querySelector('[data-execution-mode]')?.value||'',
+        tag:inputs.tag.value,
+        reason:inputs.reason.value,
+        advancedOpen:!!form.querySelector('details')?.open,
+      };
+    };
     const current=()=>sources.find(s=>s.id===inputs.source.value);
     inputs.source.onchange=()=>{
       const src=current();
       root.querySelector('[data-era-source]').textContent=src?'采样间隔 '+src.dt+'　扰动幅值 '+src.amp+'　网格与流变参数继承自所选工况':'';
+      saveEraDraft();
     };
     inputs.source.onchange();
     const panel=form.querySelector('[data-write-preview]'),warning=form.querySelector('[data-warning]');
@@ -70,7 +101,10 @@
     form.oninput=()=>{
       revision++;panel.hidden=warning.hidden=true;
       for(const el of form.querySelectorAll('[data-resolved]'))el.value='预览时解析';
+      saveEraDraft();
     };
+    form.onchange=saveEraDraft;
+    form.querySelector('details')?.addEventListener('toggle',saveEraDraft);
     async function check(send){
       const src=current(),btn=form.querySelector(send?'[type=submit]':'[data-check-write]'),stamp=revision;
       const values=Object.fromEntries([...form.querySelectorAll('[data-era-field]')].map(i=>[i.dataset.eraField,i.value]));
@@ -91,6 +125,7 @@
         panel.hidden=false;
         if(!send||!confirm(tr('使用本机 MATLAB 运行「'+p.name+'」？')+'\naa = '+params.aa+'，D = '+params.D+'\n'+tr(note)+(prev?tr('重算成功后将更新归置，并需重新识别分支。'):'')))return;
         const {ids}=await request(token,'submit',payload);
+        if(!replace)delete app.state.eraDrafts?.[p.id];
         await window.ResearchOperations.refresh(app,true);
         if(root.isConnected)app.navigate(ids.length===1?'archive?era='+ids[0]:'compute');
       }catch(err){warning.hidden=false;warning.textContent=err.message}
@@ -137,7 +172,7 @@
         try{
           const result=await request(token,action,{id,revision:j.revision,...extra});
           if(action==='open'||action==='debug'){
-            feedback.textContent=action==='debug'?'已请求打开 MATLAB 调试。可在 draw.m 中修改质量比数组，保存后运行。':'已打开结果目录。';return;
+            feedback.textContent=action==='debug'?'已请求打开 MATLAB。draw.m 开头的 m_list = [] 跟随当前工况，改为 [1 2 3 6] 可联合绘图。按 F5 运行，修改会保留。':'已打开结果目录。';return;
           }
           await window.ResearchOperations.refresh(app,true);
           if(action==='delete')app.navigate('archive');
@@ -157,7 +192,7 @@
       if(root.dataset.key===key){root.textContent=err.message;delete root.dataset.key}
     }
   }
-  window.PlatformEra={archive,clear,submission,listing};
+  window.PlatformEra={archive,clear,submission,listing,queueTable};
 
 function editor(root,job,perform,locked){
  root.innerHTML=`<div class="era-wrap">
